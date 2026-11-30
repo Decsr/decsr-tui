@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -256,6 +257,9 @@ func TestPatchDirKeepsEarlierTurn(t *testing.T) {
 }
 
 func TestPatchDirFromShellCall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixtures hold Unix paths and POSIX shell lines")
+	}
 	cases := []struct{ name, prefix, workdir, dir string }{
 		{"abs workdir", "", "/work/demo/packages/web", "/work/demo/packages/web"},
 		{"rel workdir", "", "packages/web", "/work/demo/sub/packages/web"},
@@ -291,6 +295,9 @@ func TestPatchDirFromShellCall(t *testing.T) {
 }
 
 func TestPatchDirFromCallArguments(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixtures hold Unix paths and POSIX shell lines")
+	}
 	script := "apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: package.json\n@@\n-a\n+b\n*** End Patch\nEOF"
 	local := func(extra string) string {
 		act := `{"type":"exec","command":["bash","-lc",` + strconv.Quote(script) + `]` + extra + `}`

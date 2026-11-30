@@ -315,7 +315,7 @@ func TestHostileSubjectIsSanitized(t *testing.T) {
 }
 
 func TestGraphWithoutCommits(t *testing.T) {
-	dir := t.TempDir()
+	dir := tempDir(t)
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	m, err := New(dir, fakeAgent(), Options{})
 	if err != nil {

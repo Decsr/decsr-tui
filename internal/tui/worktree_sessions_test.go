@@ -25,7 +25,7 @@ func twoWorktrees(t *testing.T) (m *Model, src *fakeSource, main, wt string) {
 	src.sessions = nil
 	m = newStartupModel(t, src, Options{})
 	main = m.repo.Dir
-	wt = filepath.Join(t.TempDir(), "wt-tests")
+	wt = filepath.Join(tempDir(t), "wt-tests")
 	gitIn(t, main, "worktree", "add", "-q", "-b", "feat/tests", wt)
 	src.byDir = map[string][]agent.Session{main: {live}, wt: {old}}
 	press(m, "R")
@@ -215,7 +215,7 @@ func TestListingsDoNotOverlap(t *testing.T) {
 func TestStartupOnAgentsForALiveSessionElsewhere(t *testing.T) {
 	src := twoSessions()
 	live := src.sessions[0]
-	dir := t.TempDir()
+	dir := tempDir(t)
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	gitIn(t, dir, "config", "user.name", "Test")
 	gitIn(t, dir, "config", "user.email", "t@example.com")
@@ -223,7 +223,7 @@ func TestStartupOnAgentsForALiveSessionElsewhere(t *testing.T) {
 	writeFile(t, dir, "a.txt", "x\n")
 	gitIn(t, dir, "add", "-A")
 	gitIn(t, dir, "commit", "-q", "-m", "init")
-	wt := filepath.Join(t.TempDir(), "wt-tests")
+	wt := filepath.Join(tempDir(t), "wt-tests")
 	gitIn(t, dir, "worktree", "add", "-q", "-b", "feat/tests", wt)
 	src.sessions = nil
 	src.byDir = map[string][]agent.Session{wt: {live}}
@@ -326,7 +326,7 @@ func TestSwitchFromADrill(t *testing.T) {
 
 func TestSwitchToAnUnopenableWorktree(t *testing.T) {
 	m, _, main, _ := twoWorktrees(t)
-	m.where["old1"] = git.Worktree{Path: filepath.Join(t.TempDir(), "nope"), Branch: "x"}
+	m.where["old1"] = git.Worktree{Path: filepath.Join(tempDir(t), "nope"), Branch: "x"}
 	selectSession(m, "old1")
 	press(m, "w")
 	if m.popup == nil || m.popup.kind != pkError {
