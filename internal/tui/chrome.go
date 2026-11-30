@@ -115,35 +115,71 @@ func (m *Model) tabs(compact bool) string {
 	return strings.Join(parts, " ")
 }
 
-// headerLine is the top line: the decsr mark, the screen tabs, the branch with
-// ahead and behind, the repo state and a running network command on the left;
-// the agent strip on the right.
+// headerLine is the top line: the decsr mark, the repo name, the screen tabs,
+// the branch with ahead and behind, the repo state and a running network
+// command on the left; the agent strip on the right. Items are kept by
+// priority, whole: the first one that does not fit ends the walk. The kept
+// items are drawn in line order.
 func (m *Model) headerLine() string {
 	branch := m.head.Branch
 	if m.head.Detached {
 		branch = "(detached)"
 	}
-	left := ui.Wordmark("decsr")
-	if m.w >= 100 {
-		left += sDim.Render(" · ") + sBold.Render(repoName(m.repo))
-	}
-	left += "  " + m.tabs(m.w < 80)
-	if branch != "" {
-		left += "  " + chip(branch, ui.GroupProject)
-	}
+	var ahead, state, net string
 	if m.head.Ahead > 0 {
-		left += sYellow.Render(fmt.Sprintf(" ↑%d", m.head.Ahead))
+		ahead += sYellow.Render(fmt.Sprintf(" ↑%d", m.head.Ahead))
 	}
 	if m.head.Behind > 0 {
-		left += sYellow.Render(fmt.Sprintf(" ↓%d", m.head.Behind))
+		ahead += sYellow.Render(fmt.Sprintf(" ↓%d", m.head.Behind))
 	}
 	if m.state != 0 {
-		left += "  " + chip(strings.ToUpper(m.state.String()), ui.Fail)
+		state = "  " + chip(strings.ToUpper(m.state.String()), ui.Fail)
 	}
 	if m.net != nil {
-		left += "  " + sYellow.Render(m.spin.View()+m.net.name+" · esc cancels")
+		net = "  " + sYellow.Render(m.spin.View()+m.net.name+" · esc cancels")
 	}
-	return ui.Header(left, m.agentStrip(max(m.w/2, 12)), m.w)
+	name := sDim.Render(" · ") + sBold.Render(repoName(m.repo))
+	if branch != "" {
+		branch = "  " + chip(ansiTrunc(branch, max(8, min(24, m.w/4))), ui.GroupProject)
+	}
+	// the slots are in line order; prio lists them by priority
+	const (
+		sName = iota
+		sTabs
+		sBranch
+		sAhead
+		sState
+		sNet
+		nSlots
+	)
+	slots := [nSlots]string{sName: name, sTabs: "  " + m.tabs(m.w < 80), sBranch: branch, sAhead: ahead, sState: state, sNet: net}
+	prio := []int{sTabs, sBranch, sState, sNet, sAhead, sName}
+	budget := m.w - 3 // ui.Header draws "◆ " and keeps a cell before the right side
+	used := lenW("decsr")
+	var keep [nSlots]bool
+	stopped := false
+	for _, i := range prio {
+		if slots[i] == "" {
+			continue
+		}
+		if used+lenW(slots[i]) > budget {
+			stopped = true
+			break
+		}
+		used += lenW(slots[i])
+		keep[i] = true
+	}
+	left := ui.Wordmark("decsr")
+	for i, s := range slots {
+		if keep[i] {
+			left += s
+		}
+	}
+	right := ""
+	if !stopped {
+		right = m.agentStrip(m.w - 2 - used - 2)
+	}
+	return ui.Header(left, right, m.w)
 }
 
 // stripGlyph is the status glyph of a node chip: the spinner while it runs.
@@ -155,17 +191,13 @@ func (m *Model) stripGlyph(n wnode) string {
 	return g
 }
 
-// agentStrip is decsr's agent strip: one chip per node with its glyph, short
-// label, tokens and calls ("[▖ Explore 3.1k ×4]"). Below 110 columns the chips
-// drop the brackets and the calls. Cut to w cells.
-func (m *Model) agentStrip(w int) string {
-	nodes := m.wnodes()
-	if len(nodes) == 0 {
-		return sDim.Render("no agent session")
-	}
+// stripChips are the chips of decsr's agent strip, one per node with its glyph,
+// short label, tokens and calls ("[▖ Explore 3.1k ×4]"), and the separator
+// between them. Below 110 columns the chips drop the brackets and the calls.
+func (m *Model) stripChips() ([]string, string) {
 	wide := m.w >= 110
 	var parts []string
-	for _, n := range nodes {
+	for _, n := range m.wnodes() {
 		tokens := "—"
 		if t := promptTokens(n.usage) + int(n.usage.Output); t > 0 {
 			tokens = tokCompact(t)
@@ -187,11 +219,38 @@ func (m *Model) agentStrip(w int) string {
 		}
 		parts = append(parts, st.Render(text))
 	}
-	sep := " "
 	if wide {
-		sep = "  "
+		return parts, "  "
 	}
-	return ansi.Truncate(strings.Join(parts, sep), w, "…")
+	return parts, " "
+}
+
+// agentStrip is decsr's agent strip in at most w cells: the chips in node
+// order while each fits whole, none cut. Empty when not even one fits.
+func (m *Model) agentStrip(w int) string {
+	chips, sep := m.stripChips()
+	if len(chips) == 0 {
+		if note := "no agent session"; lenW(note) <= w {
+			return sDim.Render(note)
+		}
+		return ""
+	}
+	out, used := "", 0
+	for i, c := range chips {
+		add := lenW(c)
+		if i > 0 {
+			add += len(sep)
+		}
+		if used+add > w {
+			break
+		}
+		if i > 0 {
+			out += sep
+		}
+		out += c
+		used += add
+	}
+	return out
 }
 
 // ---- status line ----
@@ -213,6 +272,11 @@ func (m *Model) statusLine() string {
 	if last := m.log.last(1); len(last) > 0 {
 		info = oneLine(last[0])
 	}
+	// the bar gives the label "▸ info" what is left of the bar after its
+	// padded "● state" prefix and a margin of four cells; cut to that. The sum
+	// mirrors the padding in StatusBarModel.viewLines (statusbar.go): change
+	// one and the other with it.
+	info = cutWords(info, m.w-(4+lenW(state))-6)
 	return ansi.Truncate(NewStatusBar(m.w).WithState(state).WithStageInfo(info).View(), m.w, "")
 }
 
@@ -231,46 +295,56 @@ func pillBar(hs []ui.Hint, w int) string {
 	return ansi.Truncate(" "+strings.Join(parts, "  "), w, "")
 }
 
-// fitHints keeps the first hint and the last two (help and quit) and drops
-// the ones in between, from the back, until the pills fit width.
+// fitHints keeps the last hint, the anchor, and the longest run of leading
+// hints that fits with it: the first one that does not fit ends the run.
 func fitHints(width int, hints []ui.Hint) []ui.Hint {
-	size := func(hs []ui.Hint) int {
-		total := 1 + 2*max(len(hs)-1, 0)
-		for _, h := range hs {
-			total += hintWidth(h)
+	if len(hints) == 0 {
+		return nil
+	}
+	anchor := hints[len(hints)-1]
+	total := 1 + hintWidth(anchor)
+	n := 0
+	for _, h := range hints[:len(hints)-1] {
+		total += 2 + hintWidth(h)
+		if total > width {
+			break
 		}
-		return total
+		n++
 	}
-	for len(hints) > 3 && size(hints) > width {
-		hints = append(hints[:len(hints)-3], hints[len(hints)-2:]...)
-	}
-	return hints
+	return append(append([]ui.Hint(nil), hints[:n]...), anchor)
 }
 
-// hints is the footer: the keys of the screen (of the focused panel on Git, in
-// its current mode) as keycap pills, then help and quit.
-func (m *Model) hints(w int) string {
+// hintList is the full footer list of the current state: the keys of the
+// screen (of the focused panel on Git, in its current mode) as hints, ending
+// with the anchor that is always shown.
+func (m *Model) hintList() []ui.Hint {
 	var hs []ui.Hint
 	switch {
 	case m.screen == scHome:
 		hs = []ui.Hint{{Key: "↑↓", Label: "move"}, {Key: "←→", Label: "list"}, {Key: "enter", Label: "open"},
-			{Key: "W", Label: "watch"}, {Key: "G", Label: "git"}, {Key: "?", Label: "help"}, {Key: "q", Label: "quit"}}
+			{Key: "W", Label: "watch"}, {Key: "G", Label: "git"}, {Key: "q", Label: "quit"}, {Key: "?", Label: "help"}}
 	case m.screen == scWatch && m.watch.overlay != nil:
 		hs = []ui.Hint{{Key: "j/k", Label: "scroll"}, {Key: "pgdn", Label: "page"}, {Key: "esc", Label: "close"}}
 	case m.screen == scWatch:
 		hs = []ui.Hint{{Key: "↑↓", Label: "node"}, {Key: "←→", Label: "parent/child"}, {Key: "[ ]", Label: "step"},
 			{Key: "enter", Label: "detail"}, {Key: "space", Label: "expand"}, {Key: "f", Label: "follow"}, {Key: "v", Label: "live"},
-			{Key: "n p", Label: "file"}, {Key: "H", Label: "home"}, {Key: "G", Label: "git"}, {Key: "?", Label: "help"}, {Key: "q", Label: "quit"}}
+			{Key: "n p", Label: "file"}, {Key: "H", Label: "home"}, {Key: "G", Label: "git"}, {Key: "q", Label: "quit"}, {Key: "?", Label: "help"}}
 	default:
 		for _, b := range m.bindings() {
 			hs = append(hs, ui.Hint{Key: showKey(b.key), Label: b.desc})
 		}
 		if !m.modal() && !m.mainFocus {
-			hs = append(hs, ui.Hint{Key: "H", Label: "home"}, ui.Hint{Key: "W", Label: "watch"},
-				ui.Hint{Key: "?", Label: "help"}, ui.Hint{Key: "q", Label: "quit"})
+			hs = append(hs, ui.Hint{Key: "H", Label: "home"}, ui.Hint{Key: "W", Label: "watch"}, ui.Hint{Key: "+", Label: "mode"},
+				ui.Hint{Key: "q", Label: "quit"}, ui.Hint{Key: "?", Label: "help"})
 		}
 	}
-	return pillBar(fitHints(w, hs), w)
+	return hs
+}
+
+// hints is the footer: the hint list of the state as keycap pills, cut to
+// whole hints that fit w.
+func (m *Model) hints(w int) string {
+	return pillBar(fitHints(w, m.hintList()), w)
 }
 
 // ---- help ----

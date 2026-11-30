@@ -79,7 +79,8 @@ type Model struct {
 
 	w, h      int
 	focus     panelID
-	mainFocus bool // the main pane has focus (scroll mode)
+	mainFocus bool       // the main pane has focus (scroll mode)
+	mode      screenMode // normal, half or full; kept while the program runs
 
 	head     git.Head
 	state    git.RepoState

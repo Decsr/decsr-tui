@@ -11,27 +11,13 @@ import (
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
-type rect struct{ x, y, w, h int }
-
-type panelRect struct {
-	id panelID
-	rect
-}
-
-type layoutInfo struct {
-	left   int // width of the left column (0 when only the main pane shows)
-	panels []panelRect
-	log    rect
-	main   rect // w == 0 when hidden
-}
-
 const (
-	minSplitW   = 60 // below this width the screen is one column: the focused pane only
-	panelMinH   = 3  // a collapsed panel: one row between its borders
-	panelTabsH  = 6  // a panel this tall shows its tab bar
-	panelFilter = 5  // a panel this tall shows its filter line
-	logRows     = 5
+	panelTabsH  = 6 // a panel this tall shows its tab bar
+	panelFilter = 5 // a panel this tall shows its filter line
 )
+
+// panelSmall marks the panels that take the small height when they lack focus.
+var panelSmall = [numPanels]bool{pStash: true}
 
 // groupColor is the colour of a panel when it has focus: the command-group
 // colours of the decsr palette.
@@ -46,48 +32,10 @@ var groupColor = [numPanels]lipgloss.TerminalColor{
 // bodyH is the height between the notice line and the status and hint lines.
 func (m *Model) bodyH() int { return max(m.h-4, 1) }
 
-// layout computes the screen rectangles from the size and focus. Below
-// minSplitW the screen is one column (decsr's narrow collapse): the focused
-// panel, or the main pane while it has focus.
-func (m *Model) layout() layoutInfo {
-	var lay layoutInfo
-	avail := m.bodyH()
-	lw, mw := m.w, 0
-	if m.w >= minSplitW {
-		lw = min(max(m.w*35/100, 30), 56)
-		mw = m.w - lw
-	}
-	if mw == 0 && (m.modal() || m.mainFocus) {
-		lay.main = rect{0, 0, m.w, avail}
-		return lay
-	}
-	lay.left = lw
-	if mw > 0 {
-		lay.main = rect{lw, 0, mw, avail}
-	}
-	lh := 0
-	if m.showLog && avail >= 30 {
-		lh = logRows
-	}
-	rem := avail - lh
-	if rem < panelMinH*(int(numPanels)-1)+panelTabsH { // too small for every panel: only the focused one
-		lay.panels = []panelRect{{m.focus, rect{0, 0, lw, max(avail, panelMinH)}}}
-		return lay
-	}
-	var heights [numPanels]int
-	for i := range heights {
-		heights[i] = panelMinH
-	}
-	heights[m.focus] += rem - panelMinH*int(numPanels)
-	y := 0
-	for i := panelID(0); i < numPanels; i++ {
-		lay.panels = append(lay.panels, panelRect{i, rect{0, y, lw, heights[i]}})
-		y += heights[i]
-	}
-	if lh > 0 {
-		lay.log = rect{0, y, lw, lh}
-	}
-	return lay
+// layout is the screen rectangles for the size, the focus and the screen mode.
+func (m *Model) layout() layoutOut {
+	return computeLayout(layoutIn{w: m.w, h: m.h, small: panelSmall[:], focus: m.focus,
+		mainFocus: m.mainFocus || m.modal(), mode: m.mode, wantLog: m.showLog})
 }
 
 func (m *Model) mainRect() rect { return m.layout().main }
@@ -233,9 +181,11 @@ func (m *Model) mainBox(r rect) string {
 			mode = "line"
 		}
 		o.Title = "Staging " + s.path + " · " + mode + " mode"
-		o.Tabs = []string{"Unstaged", "Staged"}
-		if s.staged {
-			o.Active = 1
+		if r.h >= 4 { // the tab bar needs one row more than a three-row box has
+			o.Tabs = []string{"Unstaged", "Staged"}
+			if s.staged {
+				o.Active = 1
+			}
 		}
 	case m.todo != nil:
 		o.Title = "Interactive rebase " + shortHash(m.todo.base)
@@ -259,6 +209,9 @@ func (m *Model) mainBox(r rect) string {
 func (m *Model) View() string {
 	if m.w < 1 || m.h < 2 {
 		return ""
+	}
+	if m.w < minTermW || m.h < minTermH {
+		return tooSmallView(m.w, m.h)
 	}
 	if m.screen == scHome {
 		return ui.WithDark(func() string { return paintBackground(m.compose(), m.w, m.h) })
@@ -288,33 +241,130 @@ func (m *Model) compose() string {
 	return fitView(v, m.w, m.h)
 }
 
-// gitBody is the Git screen: the five panels and the command log on the left,
-// the main pane on the right, in exactly bodyH rows.
+// gitBody is the Git screen: every rectangle of the layout drawn at its place,
+// in exactly bodyH rows of m.w cells.
 func (m *Model) gitBody() []string {
 	lay := m.layout()
-	var left []string
+	h := m.bodyH()
+	segs := make([][]string, h)
+	// put appends at the end of a row, so the side rectangles are put before the main pane.
+	put := func(r rect, s string) {
+		ls := strings.Split(s, "\n")
+		for i := 0; i < r.h; i++ {
+			if y := r.y + i; y >= 0 && y < h {
+				segs[y] = append(segs[y], fit(pick(ls, i), r.w))
+			}
+		}
+	}
 	for _, pr := range lay.panels {
-		left = append(left, strings.Split(m.panelBox(pr), "\n")...)
+		if pr.h == 1 {
+			put(pr.rect, m.titleRow(pr.id, pr.w))
+		} else {
+			put(pr.rect, m.panelBox(pr))
+		}
+	}
+	if lay.strip.h > 0 {
+		put(lay.strip, m.panelStrip(lay.strip.w))
 	}
 	if lay.log.h > 0 {
-		left = append(left, strings.Split(m.logBox(lay.log), "\n")...)
+		put(lay.log, m.logBox(lay.log))
 	}
-	var right []string
 	if lay.main.w > 0 {
-		right = strings.Split(m.mainBox(lay.main), "\n")
+		put(lay.main, m.mainBox(lay.main))
 	}
-	var rows []string
-	for i := 0; i < m.bodyH(); i++ {
-		var l, r string
-		if lay.left > 0 {
-			l = fit(pick(left, i), lay.left)
-		}
-		if lay.main.w > 0 {
-			r = fit(pick(right, i), lay.main.w)
-		}
-		rows = append(rows, l+r)
+	rows := make([]string, h)
+	for i := range rows {
+		rows[i] = fit(strings.Join(segs[i], ""), m.w)
 	}
 	return rows
+}
+
+// panelSummary is what the title row of a collapsed panel says about it.
+func (m *Model) panelSummary(id panelID) string {
+	switch id {
+	case pFiles:
+		if n := len(m.files.files); n > 0 {
+			return itoa(n)
+		}
+		return "clean"
+	case pBranches:
+		if m.head.Detached {
+			return "(detached)"
+		}
+		return m.head.Branch
+	case pCommits:
+		if len(m.commits.commits) > 0 {
+			return m.commits.commits[0].Short
+		}
+	case pStash:
+		return itoa(len(m.stashes.stashes))
+	case pAgent:
+		for _, s := range m.agent.sessions {
+			if s.Live {
+				return "● live"
+			}
+		}
+		if n := len(m.agent.sessions); n > 0 {
+			return itoa(n)
+		}
+	}
+	return ""
+}
+
+// titleRow is the one-line form of a collapsed panel, exactly w cells:
+// "─ 2 Branches · main ─────". A summary that does not fit is cut with …; with
+// less than 6 cells of room it is dropped with its separator.
+func (m *Model) titleRow(id panelID, w int) string {
+	rule := lipgloss.NewStyle().Foreground(ui.Border)
+	txt := lipgloss.NewStyle().Foreground(ui.Muted)
+	name := fmt.Sprintf("%d %s", int(id)+1, panelNames[id])
+	if sum := m.panelSummary(id); sum != "" {
+		if room := w - lenW(name) - 7; room >= 6 {
+			name += " · " + ansiTrunc(sum, room)
+		}
+	}
+	fill := max(w-lenW(name)-3, 0)
+	return fit(rule.Render("─ ")+txt.Render(name)+rule.Render(" "+strings.Repeat("─", fill)), w)
+}
+
+// panelStrip is the one-line list of the five panels, exactly w cells. The
+// focused panel is bold in its group colour, or in brackets without colour;
+// when the line is too wide the others show their number only.
+func (m *Model) panelStrip(w int) string {
+	muted := lipgloss.NewStyle().Foreground(ui.Muted)
+	build := func(short bool) string {
+		parts := make([]string, numPanels)
+		for i := panelID(0); i < numPanels; i++ {
+			label := fmt.Sprintf("%d %s", int(i)+1, panelNames[i])
+			switch {
+			case i == m.focus && ui.NoColor():
+				parts[i] = "[" + label + "]"
+			case i == m.focus:
+				parts[i] = lipgloss.NewStyle().Foreground(groupColor[i]).Bold(true).Render(label)
+			case short:
+				parts[i] = muted.Render(itoa(int(i) + 1))
+			default:
+				parts[i] = muted.Render(label)
+			}
+		}
+		return " " + strings.Join(parts, muted.Render(" · "))
+	}
+	s := build(false)
+	if lenW(s) > w {
+		s = build(true)
+	}
+	return fit(s, w)
+}
+
+// tooSmallView is the whole screen when the terminal is under 30 x 8: the
+// message, wrapped and centred, in exactly h lines of at most w cells.
+func tooSmallView(w, h int) string {
+	var ls []string
+	for _, l := range wrapText(fmt.Sprintf("Terminal too small: %d x %d (need %d x %d)", w, h, minTermW, minTermH), w) {
+		ls = append(ls, centerLine(sText.Render(l), w))
+	}
+	ls = append(make([]string, max((h-len(ls))/2, 0)), ls...)
+	return strings.Join(exact(ls, w, h), "\n")
 }
 
 // fitView guarantees at most h lines of at most w cells.
@@ -366,6 +416,12 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	for _, pr := range lay.panels {
 		if !in(pr.rect) {
 			continue
+		}
+		if pr.h == 1 {
+			if wheel == 0 && msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+				m.focus, m.mainFocus = pr.id, false
+			}
+			return nil
 		}
 		l := m.listOf(pr.id)
 		if wheel != 0 {
