@@ -78,9 +78,12 @@ func (m *Model) worktreesKey(k string) (tea.Cmd, bool) {
 	}
 	w, ok := m.selWorktree()
 	if !ok {
-		return nil, k == "d" || k == " "
+		return nil, k == "d" || k == " " || k == "enter"
 	}
 	switch k {
+	case "enter":
+		m.mainFocus = true
+		return nil, true
 	case "d":
 		m.confirm("Remove worktree", "Remove worktree "+w.Path+"?", func() tea.Cmd {
 			return func() tea.Msg {

@@ -36,13 +36,16 @@ func (m *Model) stashKey(k string) (tea.Cmd, bool) {
 	}
 	s, ok := m.selStash()
 	if !ok {
-		return nil, k == " " || k == "g" || k == "d"
+		return nil, k == " " || k == "g" || k == "d" || k == "enter"
 	}
 	switch k {
 	case " ":
 		return m.do(func() error { return m.repo.StashApply(s.Index) }), true
 	case "g":
 		return m.do(func() error { return m.repo.StashPop(s.Index) }), true
+	case "enter":
+		m.mainFocus = true
+		return nil, true
 	case "d":
 		m.confirm("Drop stash", "Drop "+s.Ref+"?\n"+s.Subject, func() tea.Cmd {
 			return m.do(func() error { return m.repo.StashDrop(s.Index) })
