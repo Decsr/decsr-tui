@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -33,85 +32,23 @@ type homeMenuItem struct {
 }
 
 var homeMenu = []homeMenuItem{
-	{"◉", "Watch", "follow a session, node by node", "w", func(m *Model) tea.Cmd { return m.goWatch() }},
+	{"◉", "Agents", "sessions and what they do", "a", func(m *Model) tea.Cmd { m.screen, m.focus = scGit, pAgent; return nil }},
 	{"◆", "Git", "status, branches, commits, stash", "g", func(m *Model) tea.Cmd { m.screen = scGit; return nil }},
 	{"?", "Help", "the keys of every screen", "?", func(m *Model) tea.Cmd { m.helpPopup(); return nil }},
 }
 
-// nodeCount is the number of nodes of a session that is not the watched one,
-// counted once per change of the session.
-type nodeCount struct {
-	updated time.Time
-	n       int
-}
-
-type countsMsg struct{ counts map[string]nodeCount }
-
-// countsCmd counts the nodes of the newest sessions that are not watched, off
-// the UI thread. A live session is counted once; the others again whenever
-// they changed. It reads the same transcripts the watcher reads.
-func (m *Model) countsCmd(ss []agent.Session) tea.Cmd {
-	if m.counting {
-		return nil
-	}
-	var todo []agent.Session
-	for i, s := range ss {
-		if i >= 12 {
-			break
-		}
-		if s.ID == m.agent.cur {
-			continue
-		}
-		c, ok := m.counts[s.ID]
-		if !ok || (!s.Live && !c.updated.Equal(s.Updated)) {
-			todo = append(todo, s)
-		}
-	}
-	if len(todo) == 0 {
-		return nil
-	}
-	m.counting = true
-	src := m.src
-	return func() tea.Msg {
-		out := map[string]nodeCount{}
-		for _, s := range todo {
-			tr := src.Open(s)
-			_, _ = tr.Poll()
-			out[s.ID] = nodeCount{s.Updated, 1 + len(tr.Snapshot().Subagents)}
-		}
-		return countsMsg{out}
-	}
-}
-
-func (m *Model) applyCounts(c map[string]nodeCount) {
-	m.counting = false
-	if m.counts == nil {
-		m.counts = map[string]nodeCount{}
-	}
-	for id, v := range c {
-		m.counts[id] = v
-	}
-}
-
-// nodesOf is the number of nodes of a session, 0 when not counted yet.
+// nodesOf is the number of nodes of a session whose snapshot is loaded, else 0.
 func (m *Model) nodesOf(s agent.Session) int {
-	if s.ID == m.agent.cur {
-		return len(m.wnodes())
+	if t := m.store.tracked[s.ID]; t != nil && t.loaded {
+		return len(t.nodes)
 	}
-	return m.counts[s.ID].n
-}
-
-// goWatch opens the Watch screen on the watched session.
-func (m *Model) goWatch() tea.Cmd {
-	m.screen = scWatch
-	m.refreshWatch()
-	return m.agentPollCmd()
+	return 0
 }
 
 // homeKey handles a key on Home.
 func (m *Model) homeKey(k string) tea.Cmd {
 	h := &m.home
-	rows := len(m.agent.sessions)
+	rows := len(m.store.sessions)
 	if h.col == homeColMenu {
 		rows = len(homeMenu)
 	}
@@ -132,8 +69,8 @@ func (m *Model) homeKey(k string) tea.Cmd {
 		h.col = 1 - h.col
 	case "enter", " ":
 		return m.homeActivate()
-	case "w":
-		return m.goWatch()
+	case "a":
+		m.screen, m.focus = scGit, pAgent
 	case "g":
 		m.screen = scGit
 	case "R":
@@ -141,7 +78,7 @@ func (m *Model) homeKey(k string) tea.Cmd {
 	case "?":
 		m.helpPopup()
 	}
-	h.cur = max(min(h.cur, len(m.agent.sessions)-1), 0)
+	h.cur = max(min(h.cur, len(m.store.sessions)-1), 0)
 	h.mcur = max(min(h.mcur, len(homeMenu)-1), 0)
 	return nil
 }
@@ -151,10 +88,10 @@ func (m *Model) homeActivate() tea.Cmd {
 	if h.col == homeColMenu {
 		return homeMenu[max(min(h.mcur, len(homeMenu)-1), 0)].do(m)
 	}
-	if h.cur < 0 || h.cur >= len(m.agent.sessions) {
+	if h.cur < 0 || h.cur >= len(m.store.sessions) {
 		return nil
 	}
-	return m.openWatch(m.agent.sessions[h.cur])
+	return m.openAgents(m.store.sessions[h.cur])
 }
 
 // ---- drawing ----
@@ -212,7 +149,7 @@ func renderLogo(w, h int) []string {
 // sessionRows are the rows of the Sessions box at w cells, windowed to h rows
 // around the selection.
 func (m *Model) sessionRows(w, h int, focused bool) []string {
-	ss := m.agent.sessions
+	ss := m.store.sessions
 	if len(ss) == 0 {
 		msg := "no " + m.src.Name() + " sessions for this repo yet"
 		if m.src.Name() == "all" {
@@ -328,7 +265,7 @@ func (m *Model) homeBody(w, h int) []string {
 	sessFocus, menuFocus := m.home.col == homeColSessions, m.home.col == homeColMenu
 	sess := func(bw, bh int) []string {
 		title := "◆ SESSIONS"
-		if n := len(m.agent.sessions); n > 0 {
+		if n := len(m.store.sessions); n > 0 {
 			title += fmt.Sprintf(" · %d", n)
 		}
 		return pixelBox(title, ui.GroupSession, sessFocus, m.sessionRows(bw-4, bh-2, sessFocus), bw, bh)

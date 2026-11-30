@@ -13,10 +13,7 @@ import (
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
-const (
-	thinkingPeek   = 60 // first characters of a thought on its line
-	actDetailLines = 3  // wrapped detail lines of an expanded item in a card
-)
+const thinkingPeek = 60 // first characters of a thought on its line
 
 // ── Formatting ───────────────────────────────────────────────────────────────
 
@@ -88,6 +85,14 @@ func firstLine(s string) string {
 	return oneLine(sanitizeText(s))
 }
 
+// trimTool drops the tool name and its space from the start of a title.
+func trimTool(title, tool string) string {
+	if tool != "" && strings.HasPrefix(title, tool+" ") {
+		return title[len(tool)+1:]
+	}
+	return title
+}
+
 // actText is the text of an item without glyph and meta, cut to w cells.
 // compact drops the verbs ("Edited") and quotes.
 func actText(a agent.Activity, w int, compact bool) string {
@@ -101,13 +106,13 @@ func actText(a agent.Activity, w int, compact bool) string {
 		if compact {
 			verb = ""
 		}
-		return verb + midPath(title, w-len(verb))
+		return verb + midPath(trimTool(title, a.Tool), w-len(verb))
 	case agent.KindRead:
 		verb := "Read "
 		if compact {
 			verb = ""
 		}
-		return verb + midPath(title, w-len(verb))
+		return verb + midPath(trimTool(title, a.Tool), w-len(verb))
 	case agent.KindSearch:
 		if compact {
 			return clipEnd(title, w)

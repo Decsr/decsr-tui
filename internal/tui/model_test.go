@@ -22,17 +22,35 @@ import (
 
 type fakeSource struct {
 	sessions []agent.Session
-	snap     agent.Snapshot
+	snap     agent.Snapshot            // the snapshot of a session that has none of its own
+	snaps    map[string]agent.Snapshot // per session id
+	opened   []string                  // the ids Open was called with, in order
+	pollErr  map[string]error          // per session id: what Poll returns
+	sessErr  error                     // what Sessions returns as its error
 }
 
 func (f *fakeSource) Name() string                             { return "claude" }
-func (f *fakeSource) Sessions(string) ([]agent.Session, error) { return f.sessions, nil }
-func (f *fakeSource) Open(agent.Session) agent.Tracker         { return &fakeTracker{f} }
+func (f *fakeSource) Sessions(string) ([]agent.Session, error) { return f.sessions, f.sessErr }
 func (f *fakeSource) add(a agent.Activity)                     { f.snap.Activities = append(f.snap.Activities, a) }
-func (t *fakeTracker) Poll() (bool, error)                     { return true, nil }
-func (t *fakeTracker) Snapshot() agent.Snapshot                { return t.f.snap }
 
-type fakeTracker struct{ f *fakeSource }
+func (f *fakeSource) Open(s agent.Session) agent.Tracker {
+	f.opened = append(f.opened, s.ID)
+	return &fakeTracker{f: f, id: s.ID}
+}
+
+func (t *fakeTracker) Poll() (bool, error) { return true, t.f.pollErr[t.id] }
+
+func (t *fakeTracker) Snapshot() agent.Snapshot {
+	if sn, ok := t.f.snaps[t.id]; ok {
+		return sn
+	}
+	return t.f.snap
+}
+
+type fakeTracker struct {
+	f  *fakeSource
+	id string
+}
 
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -294,61 +312,6 @@ func fakeAgent() *fakeSource {
 	return f
 }
 
-func openAgent(t *testing.T, m *Model) {
-	t.Helper()
-	pump(m, agentTickMsg{}) // polls the auto-watched newest session
-	press(m, "5", "enter")
-	if !m.agent.open {
-		t.Fatal("session not opened")
-	}
-}
-
-func TestFollowTracksNewActivity(t *testing.T) {
-	src := fakeAgent()
-	m := newTestModel(t, src)
-	openAgent(t, m)
-	if m.agent.tree.key != "t1" || !m.agent.follow {
-		t.Fatalf("follow should select the newest row: key=%q follow=%v", m.agent.tree.key, m.agent.follow)
-	}
-	src.add(agent.Activity{ID: "m1", Kind: agent.KindMessage, State: agent.StateDone, Title: "All done", Detail: "All done here"})
-	pump(m, agentTickMsg{})
-	if m.agent.tree.key != "m1" {
-		t.Fatalf("selection did not follow: %q", m.agent.tree.key)
-	}
-	if m.main.kind != mkLive || !strings.Contains(ansi.Strip(m.View()), "All done here") {
-		t.Fatalf("the live view does not show the newest text: kind %d", m.main.kind)
-	}
-	press(m, "k") // moving up switches follow off
-	src.add(agent.Activity{ID: "m2", Kind: agent.KindMessage, State: agent.StateDone, Title: "more"})
-	pump(m, agentTickMsg{})
-	if m.agent.follow || m.agent.tree.key == "m2" {
-		t.Fatal("follow should be off after moving up")
-	}
-	press(m, "f")
-	if !m.agent.follow || m.agent.tree.key != "m2" {
-		t.Fatalf("f should re-enable follow: key=%q", m.agent.tree.key)
-	}
-}
-
-func TestSubagentExpands(t *testing.T) {
-	m := newTestModel(t, fakeAgent())
-	openAgent(t, m)
-	if n := len(m.items(pAgent, 60)); n != 2 {
-		t.Fatalf("rows before expand: %d", n)
-	}
-	press(m, "G", "f") // select the subagent row, follow off
-	m.agent.tree.key = "t1"
-	press(m, " ")
-	its := m.items(pAgent, 60)
-	if len(its) != 4 || its[2].key != "sa1/c1" || its[3].key != "sa1/c2" {
-		t.Fatalf("rows after expand: %+v", its)
-	}
-	press(m, " ")
-	if n := len(m.items(pAgent, 60)); n != 2 {
-		t.Fatalf("rows after collapse: %d", n)
-	}
-}
-
 func TestAgentEmptyAndHeader(t *testing.T) {
 	m := newTestModel(t, nil)
 	if !strings.Contains(m.View(), "no claude sessions for this repo yet") {
@@ -362,25 +325,11 @@ func TestAgentEmptyAndHeader(t *testing.T) {
 		t.Fatalf("header without a session: %q", h)
 	}
 	m2 := newTestModel(t, fakeAgent())
-	openAgent(t, m2)
+	pump(m2, agentTickMsg{})
+	press(m2, "5")
 	h := ansi.Strip(strings.Split(m2.View(), "\n")[0])
 	if !strings.Contains(h, "claude") || !strings.Contains(h, runnerGlyph("claude", iconsUnicode)) || !strings.Contains(h, "Explore") {
 		t.Fatalf("header lacks the live runner chip: %q", h)
-	}
-}
-
-func TestEditShowsDiff(t *testing.T) {
-	src := fakeAgent()
-	src.add(agent.Activity{ID: "e1", Kind: agent.KindEdit, State: agent.StateDone, Title: "Edit x.go",
-		File: "x.go", OldText: "a\nb", NewText: "a\nc", Added: 2, Removed: 2})
-	m := newTestModel(t, src)
-	openAgent(t, m)
-	press(m, "f") // follow off: the pane shows the selected edit, not the live view
-	if len(m.main.secs) != 1 || !m.main.secs[0].diff || !strings.Contains(m.main.secs[0].text, "-b\n+c") {
-		t.Fatalf("edit diff not shown: %+v", m.main.secs)
-	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "x.go") || !strings.Contains(v, "+ c") {
-		t.Fatalf("edit diff not drawn:\n%s", v)
 	}
 }
 
@@ -391,7 +340,8 @@ func TestViewFitsAllSizes(t *testing.T) {
 	writeFile(t, m.repo.Dir, "a.txt", strings.Replace(lines(10), "line2", "CHANGED\twith tab", 1))
 	writeFile(t, m.repo.Dir, "dir/n.go", "package x\n")
 	press(m, "R")
-	openAgent(t, m)
+	pump(m, agentTickMsg{})
+	press(m, "5")
 	modes := []struct {
 		name string
 		do   func()
@@ -812,7 +762,8 @@ func TestCustomCommand(t *testing.T) {
 func TestSpinnerOnlyWhileRunning(t *testing.T) {
 	src := fakeAgent()
 	m := newTestModel(t, src)
-	openAgent(t, m)
+	pump(m, agentTickMsg{})
+	press(m, "5")
 	if !m.spinning {
 		t.Fatal("spinner should run while an activity is running")
 	}
@@ -832,7 +783,8 @@ func TestSpinnerOnlyWhileRunning(t *testing.T) {
 
 func TestHeaderAndStatusFit(t *testing.T) {
 	m := newTestModel(t, fakeAgent())
-	openAgent(t, m)
+	pump(m, agentTickMsg{})
+	press(m, "5")
 	for _, w := range []int{12, 20, 30, 40, 60, 120} {
 		pump(m, tea.WindowSizeMsg{Width: w, Height: 30})
 		for name, l := range map[string]string{"header": m.headerLine(), "status": m.statusLine(), "hints": m.hints(w)} {

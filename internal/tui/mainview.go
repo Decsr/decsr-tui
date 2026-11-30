@@ -29,7 +29,6 @@ type section struct {
 	running bool             // the message is still being written
 	quiet   bool             // detail text in the dim agent style
 	steps   []agent.Activity // activities drawn as live steps
-	files   []git.FileDiff   // the diffs of the Changes tab
 }
 
 // mainKind says how the main pane draws what it shows.
@@ -37,9 +36,8 @@ type mainKind int
 
 const (
 	mkSections mainKind = iota // sections, scrolled by the pane
-	mkLive                     // the live view of the watched session
-	mkSession                  // the selected session of the Agent list
-	mkChanges                  // the Changes tab: file list and diff
+	mkNode                     // the live view of the selected node
+	mkSession                  // the selected session, not loaded yet
 )
 
 type mainView struct {
@@ -196,28 +194,6 @@ func (m *Model) clampScroll() {
 
 // scrollKey handles keys while the main pane has focus.
 func (m *Model) scrollKey(k string) tea.Cmd {
-	a := &m.agent
-	if m.main.kind == mkChanges && a.chView != nil {
-		switch k {
-		case "j", "down":
-			a.chView.cur++
-		case "k", "up":
-			a.chView.cur--
-		case "G", "end":
-			a.chView.cur = 1 << 30
-		case "home":
-			a.chView.cur = 0
-		case "h", "left":
-			a.chView.hx = max(a.chView.hx-8, 0)
-		case "l", "right":
-			a.chView.hx += 8
-		case "[", "]":
-			m.stepChanges(map[string]int{"[": -1, "]": 1}[k])
-		case "esc", "enter":
-			m.mainFocus = false
-		}
-		return nil
-	}
 	switch k {
 	case "j", "down":
 		m.main.scroll++
@@ -425,30 +401,6 @@ func (m *Model) wantWorktree() want {
 	return want{ident: "worktree:" + w.Path, title: "Worktree", secs: []section{{text: txt}}}
 }
 
-// / wantAgent shows the selected session, the live view of the watched session,
-// the selected activity, or the changes of the session.
-func (m *Model) wantAgent() want {
-	a := &m.agent
-	if !a.open {
-		s, ok := a.selSession()
-		if !ok {
-			return want{}
-		}
-		return want{ident: "session:" + s.ID, title: "Session", kind: mkSession}
-	}
-	if a.changes {
-		return m.wantChanges()
-	}
-	if a.follow {
-		return want{ident: "live:" + a.cur, title: "Live " + a.snap.Session.Runner, kind: mkLive}
-	}
-	act, ok := a.selActivity()
-	if !ok {
-		return want{}
-	}
-	return want{ident: "act:" + act.ID, title: string(act.Kind), secs: activitySections(act, a.snap)}
-}
-
 func activitySections(act agent.Activity, snap agent.Snapshot) []section {
 	head := oneLine(sanitizeText(act.Title))
 	if act.Duration > 0 {
@@ -460,11 +412,11 @@ func activitySections(act agent.Activity, snap agent.Snapshot) []section {
 		if d == "" {
 			d = "(no textual change)"
 		}
-		return []section{{label: fmt.Sprintf("%s  +%d -%d", act.Title, act.Added, act.Removed), diff: true, path: act.File, text: d}}
+		return []section{{label: fmt.Sprintf("%s  +%d -%d", oneLine(sanitizeText(act.Title)), act.Added, act.Removed), diff: true, path: oneLine(sanitizeText(act.File)), text: d}}
 	case agent.KindSubagent:
 		for _, s := range snap.Subagents {
 			if s.ID == act.SubagentID {
-				sum := fmt.Sprintf("%s subagent, %s, %s\n%s", s.Type, subState(s), plural(len(s.Activities), "activity", "activities"), s.Description)
+				sum := fmt.Sprintf("%s subagent, %s, %s\n%s", oneLine(sanitizeText(s.Type)), subState(s), plural(len(s.Activities), "activity", "activities"), sanitizeText(s.Description))
 				return []section{{label: head, text: sum}, {label: "Steps", steps: s.Activities}}
 			}
 		}
@@ -481,61 +433,6 @@ func subState(s agent.Subagent) string {
 	return "running"
 }
 
-// wantChanges shows `git diff HEAD` of every file the session touched.
-func (m *Model) wantChanges() want {
-	paths := m.agent.touchedFiles(m.repo.Dir)
-	var sig []string
-	for _, p := range paths {
-		sig = append(sig, p+"="+statSig(filepath.Join(m.repo.Dir, filepath.FromSlash(p))))
-	}
-	ver := fmt.Sprint(m.gen) + "|" + strings.Join(sig, ",")
-	return want{ident: "changes", ver: ver, title: "Changes", kind: mkChanges, load: func() []section {
-		var files []git.FileDiff
-		for _, p := range paths {
-			d, _ := m.repo.DiffHead(p)
-			if strings.TrimSpace(d) == "" {
-				continue
-			}
-			for _, fd := range git.ParseDiff(d) {
-				files = append(files, fd)
-			}
-		}
-		return []section{{files: files}}
-	}}
-}
-
-// changeFiles are the diffs shown in the Changes tab.
-func (m *Model) changeFiles() []git.FileDiff {
-	if m.main.ident != "changes" || len(m.main.secs) == 0 {
-		return nil
-	}
-	return m.main.secs[0].files
-}
-
-// syncChanges keeps the selected file and its diff view in step with the files.
-func (m *Model) syncChanges() {
-	a, files := &m.agent, m.changeFiles()
-	if len(files) == 0 {
-		a.chSel, a.chView = 0, nil
-		return
-	}
-	a.chSel = max(min(a.chSel, len(files)-1), 0)
-	a.chView = mergeOutDiff(a.chView, files[a.chSel], nil)
-}
-
-// stepChanges selects the next (+1) or previous (-1) file of the Changes tab.
-func (m *Model) stepChanges(d int) {
-	a, files := &m.agent, m.changeFiles()
-	if len(files) == 0 {
-		return
-	}
-	sel := max(min(a.chSel+d, len(files)-1), 0)
-	if sel != a.chSel {
-		a.chSel, a.chView = sel, nil
-	}
-	m.syncChanges()
-}
-
 // ---- drawing ----
 
 // mainLines draws the main pane for an inner area of w x h cells. The
@@ -549,23 +446,20 @@ func (m *Model) mainLines(w, h int) (lines []string, scrolls bool) {
 		return m.todoLines(w, h), false
 	}
 	switch m.main.kind {
-	case mkLive:
-		a := &m.agent
-		return m.liveLines(a.snap, a.snap.Session, w, h), false
-	case mkSession:
-		if s, ok := m.agent.selSession(); ok {
-			if s.ID == m.agent.cur && m.agent.loaded {
-				return m.liveLines(m.agent.snap, s, w, h), false
+	case mkNode:
+		if r, ok := m.agentSel(); ok {
+			if t := m.store.tracked[r.sid]; t != nil && t.loaded {
+				return m.nodeLive(r.node, w, h), false
 			}
-			return m.sessionMeta(s, w), false
 		}
 		return nil, false
-	case mkChanges:
-		if m.main.ident != "changes" {
-			return []string{"  " + sDim.Render("loading…")}, false
+	case mkSession:
+		if r, ok := m.agentSel(); ok {
+			if s, ok := m.store.session(r.sid); ok {
+				return m.sessionMeta(s, w), false
+			}
 		}
-		a := &m.agent
-		return outChangesPane(m.changeFiles(), a.chSel, a.chView, a.snap.Session.Live, w, h, m.mainFocus), false
+		return nil, false
 	}
 	if len(m.main.secs) == 0 {
 		return m.emptyMain(w, h), false
@@ -607,30 +501,7 @@ func liveRunOf(s agent.Session, snap agent.Snapshot) liveRun {
 	return r
 }
 
-// liveLines is the live view of a session: the running line, the newest
-// steps and text, and the files it changed.
-func (m *Model) liveLines(snap agent.Snapshot, s agent.Session, w, h int) []string {
-	now := time.Now()
-	spin := m.spinFrame()
-	out := []string{ansi.Truncate(runningLine(liveRunOf(s, snap), spin, now), w, "…"), ""}
-	files := liveFiles(snap.Activities)
-	for _, sub := range snap.Subagents {
-		files = append(files, liveFiles(sub.Activities)...)
-	}
-	fileRows := 0
-	if len(files) > 0 && h >= 12 {
-		fileRows = min(len(files), 4) + 2
-	}
-	steps := max(h-len(out)-fileRows, 1)
-	out = append(out, liveSteps(snap.Activities, w, steps, spin, now)...)
-	if fileRows > 0 {
-		out = append(out[:min(len(out), h-fileRows)], ui.PaneLabel("Changed files", false, w))
-		out = append(out, liveFileRows(files, w, fileRows-1)...)
-	}
-	return out
-}
-
-// sessionMeta describes a session that is not the one being watched.
+// sessionMeta describes a session whose snapshot is not loaded.
 func (m *Model) sessionMeta(s agent.Session, w int) []string {
 	runner := s.Runner
 	if runner == "" {
@@ -647,8 +518,10 @@ func (m *Model) sessionMeta(s agent.Session, w int) []string {
 	kv("id", s.ID)
 	kv("branch", s.Branch)
 	kv("model", s.Model)
-	kv("started", s.Started.Format("2006-01-02 15:04"))
+	if !s.Started.IsZero() {
+		kv("started", s.Started.Format("2006-01-02 15:04"))
+	}
 	kv("updated", ago(s.Updated))
 	kv("cwd", s.Cwd)
-	return append(out, "", sDim.Render("enter opens the activity tree"))
+	return out
 }

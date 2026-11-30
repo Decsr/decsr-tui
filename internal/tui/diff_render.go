@@ -28,7 +28,6 @@ type diffView struct {
 	top  int        // first visible row
 	hx   int        // horizontal scroll in cells
 	hl   *fileHL
-	err  string // load error, shown instead of the diff
 
 	static   bool         // no cursor: the view only shows the diff
 	selOn    bool         // rows of selHunk are marked as the selection
@@ -222,51 +221,6 @@ func (v *diffView) renderRow(r diffRow, cursor bool, w, nw int) string {
 	body := sign + " " + text
 	body = padRight(ansi.Truncate(body, avail, "…"), avail)
 	return mark + nums + bg.Foreground(fg).Render(body)
-}
-
-func diffCountsPlain(added, removed int) string { return fmt.Sprintf("+%d −%d", added, removed) }
-
-// diffFileList is the left column: one row per file, the file at index cur on
-// the raised background.
-func diffFileList(files []git.FileDiff, cur, w, h int) []string {
-	n := len(files)
-	start := 0
-	if n > h {
-		start = max(min(cur-h/2, n-h), 0)
-	}
-	var out []string
-	for i := start; i < n && len(out) < h; i++ {
-		f := files[i]
-		added, removed := fileCounts(f)
-		counts := diffCountsPlain(added, removed)
-		if f.Binary {
-			counts = "bin"
-		}
-		room := max(w-ansi.StringWidth(counts)-3, 4)
-		name := tailPath(f.Path, room)
-		gap := max(w-2-ansi.StringWidth(name)-ansi.StringWidth(counts)-1, 1)
-		sel := i == cur
-		bg := lipgloss.NewStyle()
-		if sel {
-			bg = bg.Background(ui.Sel)
-		}
-		fg := ui.Text
-		if !sel {
-			fg = ui.Muted
-		}
-		lead := "  "
-		if sel {
-			lead = "▌ "
-		}
-		row := bg.Foreground(ui.Accent).Render(lead) + bg.Foreground(fg).Render(name+strings.Repeat(" ", gap))
-		if f.Binary {
-			row += bg.Foreground(ui.Muted).Render(counts + " ")
-		} else {
-			row += bg.Foreground(ui.OK).Render(fmt.Sprintf("+%d", added)) + bg.Render(" ") + bg.Foreground(ui.Fail).Render(fmt.Sprintf("−%d", removed)) + bg.Render(" ")
-		}
-		out = append(out, row)
-	}
-	return out
 }
 
 // inSel reports whether row r is part of the selection: the whole hunk (its

@@ -44,7 +44,7 @@ func showKey(k string) string {
 }
 
 var globalBindings = []binding{
-	{"tab", "next panel"}, {"1", "jump to panel 1-5"}, {"f", "fetch (not in Commits/Agent)"}, {"p", "pull"}, {"P", "push"},
+	{"tab", "next panel"}, {"1", "jump to panel 1-5"}, {"f", "fetch (not in Commits/Agents)"}, {"p", "pull"}, {"P", "push"},
 	{"z", "undo (reflog)"}, {"Z", "redo"},
 	{"R", "refresh"}, {"/", "filter"}, {"x", "action menu"}, {"?", "help"}, {"@", "toggle command log"},
 	{"+", "next screen mode"}, {"_", "previous screen mode"},
@@ -91,11 +91,10 @@ func (m *Model) bindings() []binding {
 	case pStash:
 		return []binding{{" ", "apply"}, {"g", "pop"}, {"d", "drop"}}
 	case pAgent:
-		if m.agent.open {
-			return []binding{{" ", "expand subagent"}, {"enter", "expand/scroll"}, {"f", "follow"}, {"c", "changes"},
-				{"G", "newest"}, {"esc", "back"}}
+		if m.agents.drill != nil {
+			return []binding{{"enter", "open"}, {"[", "prev tab"}, {"]", "next tab"}, {"f", "follow"}, {"esc", "back"}}
 		}
-		return []binding{{"enter", "open session"}}
+		return []binding{{"enter", "steps"}, {" ", "fold"}, {"f", "follow"}}
 	}
 	return nil
 }
@@ -123,9 +122,6 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.popupKey(msg)
 	}
 	k := keyStr(msg)
-	if m.screen == scWatch && m.watch.overlay != nil && k != "ctrl+c" {
-		return m.overlayKey(k)
-	}
 	switch k {
 	case "ctrl+c", "q":
 		if m.net != nil {
@@ -143,10 +139,7 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		if cmd, ok := m.screenKey(k); ok {
 			return cmd
 		}
-		if m.screen == scHome {
-			return m.homeKey(k)
-		}
-		return m.watchKey(k)
+		return m.homeKey(k)
 	}
 	// a custom command on the key keeps its precedence on a focused panel
 	_, custom := m.customFor(k)
@@ -214,7 +207,7 @@ func (m *Model) panelKey(k string) (tea.Cmd, bool) {
 	case pStash:
 		return m.stashKey(k)
 	case pAgent:
-		return m.agentKey(k)
+		return m.agentsKey(k)
 	}
 	return nil, false
 }

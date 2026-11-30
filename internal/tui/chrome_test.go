@@ -54,7 +54,9 @@ func TestFooterEndsWithItsAnchor(t *testing.T) {
 		press(m, f)
 		check("git panel "+f, "help")
 	}
-	press(m, "1", "enter")
+	press(m, "5", "enter")
+	check("agents drill", "help")
+	press(m, "esc", "1", "enter")
 	if m.main.stg == nil {
 		t.Fatal("the staging view did not open")
 	}
@@ -71,13 +73,6 @@ func TestFooterEndsWithItsAnchor(t *testing.T) {
 	press(m, "esc")
 	m.screen = scHome
 	check("home", "help")
-	m.screen = scWatch
-	check("watch", "help")
-	press(m, "enter")
-	if m.watch.overlay == nil {
-		t.Fatal("the watch overlay did not open")
-	}
-	check("watch overlay", "close")
 }
 
 func TestHeaderDropsWholeItems(t *testing.T) {
@@ -85,7 +80,7 @@ func TestHeaderDropsWholeItems(t *testing.T) {
 	m.head.Ahead = 2
 	m.state = git.Rebasing
 	m.net = &netOp{name: "fetch", cancel: func() {}}
-	items := []string{"decsr", "W", "main", "REBASING", "fetch", "↑2", "decsr · " + filepath.Base(m.repo.Dir), "claude"}
+	items := []string{"decsr", "G", "main", "REBASING", "fetch", "↑2", "decsr · " + filepath.Base(m.repo.Dir), "claude"}
 	present := func(w int) []bool {
 		resize(m, w, 24)
 		h := ansi.Strip(m.headerLine())

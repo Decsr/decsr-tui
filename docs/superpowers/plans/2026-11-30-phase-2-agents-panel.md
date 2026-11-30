@@ -161,12 +161,12 @@ type fakeSource struct {
 - `running` reports whether any tracked snapshot has an activity in state
   running, in the main thread or in a subagent.
 
-- [ ] **Step 1: Extend the fakes** in `model_test.go`: `Open` appends the id to
+- [x] **Step 1: Extend the fakes** in `model_test.go`: `Open` appends the id to
 `opened` and returns a tracker bound to that id; `Snapshot` returns
 `snaps[id]` when present, else `snap`; `Poll` returns `(true, pollErr[id])`.
 Every existing test keeps passing.
 
-- [ ] **Step 2: Write the failing tests** in `agentstore_test.go`. Sessions are
+- [x] **Step 2: Write the failing tests** in `agentstore_test.go`. Sessions are
 built with `agent.Session{ID: ..., Live: ...}`.
 
 `TestStoreFoldStateOnFirstSight`: after `setSessions(A live, B idle)`,
@@ -210,14 +210,14 @@ has a running activity inside a subagent.
 line in `err`; after the error is removed and the session polled again, `err`
 is empty.
 
-- [ ] **Step 3: Run them and see them fail**
+- [x] **Step 3: Run them and see them fail**
 
 Run: `go test ./internal/tui/ -run 'TestStore'`
 Expected: build failure, `newAgentStore` undefined.
 
-- [ ] **Step 4: Implement `agentstore.go`** from the rules.
+- [x] **Step 4: Implement `agentstore.go`** from the rules.
 
-- [ ] **Step 5: Run them and see them pass**, then the task gate.
+- [x] **Step 5: Run them and see them pass**, then the task gate.
 
 ---
 
@@ -269,7 +269,7 @@ func (m *Model) openAgent(s agent.Session) tea.Cmd
   then opens the session in the Agent panel.
 - Nothing else changes: the old Agent panel works as before.
 
-- [ ] **Step 1: Change the tests first.**
+- [x] **Step 1: Change the tests first.**
 
 `screens_test.go`:
 - `TestHomeNavigationOpensWatch` becomes `TestHomeOpensTheSessionInAgents`: the
@@ -293,16 +293,16 @@ states; `TestHeaderDropsWholeItems` looks for the tabs with `H` instead of `W`.
 
 `layout_view_test.go`: `TestTooSmall` loops over `scGit` and `scHome`.
 
-- [ ] **Step 2: Run the package and see it fail to build** (`m.openAgent`
+- [x] **Step 2: Run the package and see it fail to build** (`m.openAgent`
 undefined, or the old assertions failing).
 
 Run: `go test ./internal/tui/`
 
-- [ ] **Step 3: Delete and move** as the Interfaces table says, and make the
+- [x] **Step 3: Delete and move** as the Interfaces table says, and make the
 behaviour changes above. Delete `cardMeta` and `currentAction` in `nodes.go`
 and any other function that has no caller left outside tests of deleted code.
 
-- [ ] **Step 4: Run the package and see it pass**, then the task gate.
+- [x] **Step 4: Run the package and see it pass**, then the task gate.
 
 ---
 
@@ -444,7 +444,7 @@ it for the first session whose id has the prefix, once.
 `mergeOutDiff`, `diffFileList`, and every other function left without a
 caller.
 
-- [ ] **Step 1: Write the failing tests** in `agents_test.go`.
+- [x] **Step 1: Write the failing tests** in `agents_test.go`.
 
 Fixture `twoSessions()` returns a `*fakeSource` with `sessions` in this order
 and one snapshot each in `snaps` (each snapshot's `Session` is the session):
@@ -545,25 +545,25 @@ and `TestViewFitsBothThemes` replace `openAgent(t, m)` by a tick and
 states by `agents tree` and, after `press(m, "f", "home", " ")`,
 `agents folded`. `TestTitleRows` expects `5 Agents · ● live`.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `go test ./internal/tui/ -run 'TestAgents|TestFollowKeepsFocusAndPopup|TestMouseSelectionStopsFollow|TestFinishedNotice|TestSessionFlagOpensAgents|TestHomeOpensAgents'`
 Expected: build failure (`twoSessions`, `m.store`, `m.agents` undefined).
 
-- [ ] **Step 3: Wire the store into the model**: the fields, `New`,
+- [x] **Step 3: Wire the store into the model**: the fields, `New`,
 `switchRepo`, the session-list handler, the tick handler, the snapshot
 handler, the spinner.
 
-- [ ] **Step 4: Write `agents.go`**: rows, items, selection, keys, follow,
+- [x] **Step 4: Write `agents.go`**: rows, items, selection, keys, follow,
 `syncAgents`, `openAgents`, `stripNodes`; delete `agentpanel.go`.
 
-- [ ] **Step 5: Re-point the consumers**: `view.go` (`panelTitle`, `panelTabs`,
+- [x] **Step 5: Re-point the consumers**: `view.go` (`panelTitle`, `panelTabs`,
 `emptyText`, `panelSummary`, `mouse`), `keys.go` (`bindings`, `panelKey`,
 `globalBindings`), `model.go` (`listOf`, `items`, `syncLists`), `mainview.go`
 (`wantAgent`, `mainLines`, `scrollKey`, the deletions), `chrome.go`
 (`stripChips`, `agentsStatusLine`), `home.go`.
 
-- [ ] **Step 6: Run the new tests and see them pass**, then the whole package,
+- [x] **Step 6: Run the new tests and see them pass**, then the whole package,
 then the task gate.
 
 ---
@@ -611,13 +611,16 @@ func (m *Model) nodeLive(n wnode, w, h int) []string // at most h rows of at mos
   for a step row, the head rows alone are returned, cut to `h`.
 - `liveLines` and `liveFileRows` are deleted, with their part of
   `TestLiveRenderers`. `sessionMeta` and `liveRunOf` stay.
+- `ctxLabel` has no caller left but its test: it is deleted, and its three
+  assertions in `TestCtxLabelAndMeter` are made on `ctxRow` instead
+  (`ctx 18k / 200k`, no window for an unknown model, `/ 1M` past 200k).
 - `statusLine`: on the Git screen, while `m.focus == pAgent` and a row is
   selected, it returns `m.agentsStatusLine()`. That line keeps its segments
   (runner and tokens, node count, running count, cost) but is built from whole
   segments: a segment that does not fit ends the line, and nothing is cut with
   `…`.
 
-- [ ] **Step 1: Write the failing tests** in `agents_test.go`.
+- [x] **Step 1: Write the failing tests** in `agents_test.go`.
 
 `TestNodeLive`: give `sa1` of `twoSessions()` usage
 `{Input: 1200, Output: 300, CacheRead: 20000, Context: 21000}`, model
@@ -642,15 +645,15 @@ activities, both selected in turn: the pane contains
 `● idle`. For every width from 30 to 120 with Agents focused: at most `w`
 cells and no `…`.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `go test ./internal/tui/ -run 'TestNodeLive|TestAgentsStatusLine'`
 Expected: build failure (`nodeLive` undefined).
 
-- [ ] **Step 3: Implement** `nodeLive`, the `mkNode` kind, the new
+- [x] **Step 3: Implement** `nodeLive`, the `mkNode` kind, the new
 `wantAgent`, the status line; delete what the rules name.
 
-- [ ] **Step 4: Run them and see them pass**, then the whole package, then the
+- [x] **Step 4: Run them and see them pass**, then the whole package, then the
 task gate.
 
 ---
@@ -736,18 +739,19 @@ func (m *Model) drillActs() []agent.Activity  // the activities its Files tab co
 |---|---|
 | Steps tab, follow on | the live view of the node (`mkNode`), title as in Task 4 |
 | Steps tab, follow off | `activitySections(act, snap)` of the selected step; ident `"step:" + sid + ":" + act.ID`; title the step's kind |
-| Files tab | one section, `diff: true`, with the node's edits of the selected file in order (the unified text `nodeDiffs` builds for that file, over `drillActs`); ident `"nfile:" + sid + ":" + node + ":" + path`, ver the number of activities; title `Diff <path>` |
+| Files tab | one section, `diff: true`, `path` the file: the `linediff.Unified(old, new, 3)` texts of the successful edits and writes of that file among `drillActs`, in order, joined; ident `"nfile:" + sid + ":" + node + ":" + path`, ver the number of activities; title `Diff <path>` |
 | nothing selected | `want{}` |
 
-- `nodeDiffs` and the Files section share one function that builds the unified
-  text of one file from a list of activities; the text is not built twice.
+- A file is named the way `liveFiles` names it (the activity's `File`, its
+  `Title` when that is empty, on one line), so the rows of the Files tab and
+  the edits of the section match.
 - Footer bindings: level 0 `{"enter", "steps"}`, `{" ", "fold"}`,
   `{"f", "follow"}`; level 1 `{"enter", "open"}`, `{"[", "prev tab"}`,
   `{"]", "next tab"}`, `{"f", "follow"}`, `{"esc", "back"}`.
 - The header strip and the status line follow the drilled session while a
   drill is open.
 
-- [ ] **Step 1: Write the failing tests** in `agents_test.go`, on
+- [x] **Step 1: Write the failing tests** in `agents_test.go`, on
 `twoSessions()` with the edit `e1` of Task 4 added to `sa1` and an edit `e0`
 (`File: "root.go"`, `OldText: "x"`, `NewText: "y"`, done) added to the main
 thread of `live1`.
@@ -806,16 +810,15 @@ In `view_test.go`, `TestViewFitsBothThemes` gains the states `drill steps`,
 `drill step detail` (follow off), `drill files` and `drill main focus`.
 `TestFooterEndsWithItsAnchor` gains the drilled panel (anchor `help`).
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `go test ./internal/tui/ -run 'TestDrill|TestMouseInDrillStopsFollow'`
 Expected: build failure (`m.agents.drill` undefined).
 
-- [ ] **Step 3: Implement the drill**: the state, the rows of both tabs, the
+- [x] **Step 3: Implement the drill**: the state, the rows of both tabs, the
 keys, `listOf` and `items`, the title and tabs, the bindings.
 
-- [ ] **Step 4: Implement the main pane of the drill** and the shared
-unified-text function.
+- [x] **Step 4: Implement the main pane of the drill.**
 
-- [ ] **Step 5: Run them and see them pass**, then the whole package, then the
+- [x] **Step 5: Run them and see them pass**, then the whole package, then the
 task gate.

@@ -2,20 +2,20 @@ package tui
 
 import (
 	"fmt"
-	"strings"
 	"time"
+
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/config"
-	"github.com/Decsr/decsr-tui/internal/git"
-	"github.com/Decsr/decsr-tui/internal/linediff"
 	"github.com/Decsr/decsr-tui/internal/pricing"
+	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
 // rootID is the id of the root node: the watched session itself.
 const rootID = "root"
 
-// stallAfter is how long a running node may stay silent before the card says so.
+// stallAfter is how long a running node may stay silent before the node counts as stalled.
 const stallAfter = time.Minute
 
 // wnode is one node of the watched session: the session itself (the root) or
@@ -96,7 +96,7 @@ func buildNodes(snap agent.Snapshot, defRunner string) []wnode {
 }
 
 func subNode(sb agent.Subagent, link *agent.Activity, parent string, depth int, root wnode) wnode {
-	label := sb.Type
+	label := oneLine(sanitizeText(sb.Type))
 	if label == "" {
 		label = "agent"
 	}
@@ -192,22 +192,6 @@ func stallText(n wnode, now time.Time) string {
 	return "no activity for " + feedDuration(d.Truncate(time.Minute))
 }
 
-// currentAction is the activity a node is busy with: the latest running one,
-// else the latest step. ok is false for a node without activity.
-func currentAction(n wnode) (agent.Activity, bool) {
-	for i := len(n.acts) - 1; i >= 0; i-- {
-		if n.acts[i].State == agent.StateRunning {
-			return n.acts[i], true
-		}
-	}
-	for i := len(n.acts) - 1; i >= 0; i-- {
-		if n.acts[i].Kind != agent.KindUser {
-			return n.acts[i], true
-		}
-	}
-	return agent.Activity{}, false
-}
-
 // activityCounts is the number of steps (tool calls and subagents) and how
 // many of them failed.
 func activityCounts(n wnode) (total, failed int) {
@@ -228,20 +212,6 @@ func activityCounts(n wnode) (total, failed int) {
 // cached part.
 func promptTokens(u agent.Usage) int { return int(u.Input + u.CacheRead + u.CacheWrite) }
 
-// tokTotalLabel is "184k tok", the tokens in and out; "" before any are known.
-// A running node's count is an estimate ("~"): its last turn is still open.
-func tokTotalLabel(n wnode) string {
-	total := promptTokens(n.usage) + int(n.usage.Output)
-	if total <= 0 {
-		return ""
-	}
-	est := ""
-	if n.running() {
-		est = "~"
-	}
-	return est + tokCompact(total) + " tok"
-}
-
 // ctxLimit is the context window of the model of a node whose latest prompt
 // had used tokens. A claude model that has already gone past 200k runs with
 // the 1M window. 0 when the model is unknown.
@@ -251,30 +221,6 @@ func ctxLimit(model string, used int64) int64 {
 		return 1_000_000
 	}
 	return limit
-}
-
-// ctxLabel is "ctx 18k" or "ctx 18k / 200k"; "" when the size is unknown.
-func ctxLabel(n wnode) string {
-	if n.usage.Context <= 0 {
-		return ""
-	}
-	s := "ctx " + tokCompact(int(n.usage.Context))
-	if lim := ctxLimit(n.model, n.usage.Context); lim > 0 {
-		s += " / " + tokCompact(int(lim))
-	}
-	return s
-}
-
-// cardMeta is the dim text after the duration: " · ctx 18k · 184k tok".
-func cardMeta(n wnode) string {
-	meta := ""
-	if c := ctxLabel(n); c != "" {
-		meta += " · " + c
-	}
-	if t := tokTotalLabel(n); t != "" {
-		meta += " · " + t
-	}
-	return meta
 }
 
 // nodeCost is the estimated USD cost of a node from the configured prices;
@@ -312,50 +258,21 @@ func usdLabel(v float64) string {
 	return fmt.Sprintf("$%.2f", v)
 }
 
-// nodeDuration is how long the node ran so far, or ran in all; -1 when unknown.
-func nodeDuration(n wnode, now time.Time) time.Duration {
-	if n.started.IsZero() {
-		return -1
+func findNode(nodes []wnode, id string) (wnode, int, bool) {
+	for i, n := range nodes {
+		if n.id == id {
+			return n, i, true
+		}
 	}
-	end := n.last
-	if n.running() || end.IsZero() {
-		end = now
-	}
-	if end.Before(n.started) {
-		return -1
-	}
-	return end.Sub(n.started)
+	return wnode{}, -1, false
 }
 
-// nodeDiffs is the edits of a node as one diff per file, the newest file
-// first, drawn from what the agent sent (no git call).
-func nodeDiffs(n wnode) []git.FileDiff {
-	var out []git.FileDiff
-	for _, f := range liveFiles(n.acts) {
-		var body strings.Builder
-		for _, a := range n.acts {
-			if (a.Kind != agent.KindEdit && a.Kind != agent.KindWrite) || a.State == agent.StateFailed {
-				continue
-			}
-			p := a.File
-			if p == "" {
-				p = a.Title
-			}
-			if oneLine(sanitizeText(p)) != f.path {
-				continue
-			}
-			body.WriteString(linediff.Unified(a.OldText, a.NewText, 3))
-		}
-		if body.Len() == 0 {
-			continue
-		}
-		slash := strings.ReplaceAll(f.path, "\\", "/")
-		text := "diff --git a/" + slash + " b/" + slash + "\n" + body.String()
-		if fds := git.ParseDiff(text); len(fds) > 0 {
-			fd := fds[0]
-			fd.Path = slash
-			out = append(out, fd)
-		}
+// nodeStatus is the glyph, word and colour of a node's state. Colour is never
+// the only signal: every state has its own glyph and word.
+func nodeStatus(n wnode) (glyph, word string, color lipgloss.TerminalColor) {
+	if n.state == "idle" {
+		g, _, _ := ui.Status("todo")
+		return g, "idle", ui.Muted
 	}
-	return out
+	return ui.Status(n.state)
 }

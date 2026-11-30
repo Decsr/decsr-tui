@@ -43,22 +43,17 @@ func (m *Model) mainRect() rect { return m.layout().main }
 // modal reports whether the main pane is taken over by the staging view or the rebase todo.
 func (m *Model) modal() bool { return m.main.stg != nil || m.todo != nil }
 
-// panelTabs is the tab bar of a panel of height h: the Branches tabs, or
-// Activity and Changes of an open session. A short panel has none.
+// panelTabs is the tab bar of a panel of height h: the Branches tabs. A short
+// panel has none.
 func (m *Model) panelTabs(id panelID, h int) (tabs []string, active int) {
 	if h < panelTabsH {
 		return nil, 0
 	}
-	switch id {
-	case pBranches:
+	if id == pBranches {
 		return tabNames[:], m.branches.tab
-	case pAgent:
-		if m.agent.open {
-			if m.agent.changes {
-				active = 1
-			}
-			return []string{"Activity", "Changes"}, active
-		}
+	}
+	if d := m.agents.drill; id == pAgent && d != nil {
+		return drillTabs, d.tab
 	}
 	return nil, 0
 }
@@ -86,14 +81,14 @@ func (m *Model) panelTitle(id panelID, tabsShown bool) string {
 			t += fmt.Sprintf(" · %d copied", n)
 		}
 	case pAgent:
-		if m.agent.open {
-			if m.agent.follow && !m.agent.changes {
-				t += " · follow"
+		if d := m.agents.drill; d != nil {
+			t += " › " + m.drillName()
+			if !tabsShown {
+				t += " · " + drillTabs[d.tab]
 			}
-			if !tabsShown && m.agent.changes {
-				t += " · changes"
-			}
-			t += " · " + m.agent.snap.Session.Runner + " " + oneLine(sanitizeText(m.agent.snap.Session.Title))
+		}
+		if m.agents.follow {
+			t += " · follow"
 		}
 	}
 	return t
@@ -116,7 +111,10 @@ func (m *Model) emptyText(id panelID) string {
 	case pStash:
 		return "no stashes"
 	}
-	if m.agent.open {
+	if d := m.agents.drill; d != nil {
+		if d.tab == drillFiles {
+			return "no file changes"
+		}
 		return "no activity yet"
 	}
 	if m.src.Name() == "all" {
@@ -204,8 +202,8 @@ func (m *Model) mainBox(r rect) string {
 }
 
 // View renders the whole screen: header, notice line, the body of the screen
-// (Home, Git or Watch), status line and footer, then the popup over it. Home
-// is drawn on the painted dark background; Git and Watch keep the terminal's.
+// (Home or Git), status line and footer, then the popup over it. Home
+// is drawn on the painted dark background; Git keeps the terminal's.
 func (m *Model) View() string {
 	if m.w < 1 || m.h < 2 {
 		return ""
@@ -224,17 +222,12 @@ func (m *Model) compose() string {
 	switch m.screen {
 	case scHome:
 		body = m.homeBody(m.w, m.bodyH())
-	case scWatch:
-		body = m.watchBody(m.w, m.bodyH())
 	default:
 		body = m.gitBody()
 	}
 	rows := append([]string{m.headerLine(), m.noticeLine()}, body...)
 	rows = append(rows, m.statusLine(), m.hints(m.w))
 	v := strings.Join(rows, "\n")
-	if m.screen == scWatch && m.watch.overlay != nil && m.popup == nil {
-		v = ui.PlaceOverlay(v, m.overlayBox(), m.w, m.h)
-	}
 	if m.popup != nil {
 		v = ui.PlaceOverlay(v, m.popupBox(m.w, m.h), m.w, m.h)
 	}
@@ -299,12 +292,12 @@ func (m *Model) panelSummary(id panelID) string {
 	case pStash:
 		return itoa(len(m.stashes.stashes))
 	case pAgent:
-		for _, s := range m.agent.sessions {
+		for _, s := range m.store.sessions {
 			if s.Live {
 				return "● live"
 			}
 		}
-		if n := len(m.agent.sessions); n > 0 {
+		if n := len(m.store.sessions); n > 0 {
 			return itoa(n)
 		}
 	}
@@ -424,8 +417,15 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		l := m.listOf(pr.id)
+		before := l.key
+		moved := func() { // a move of the Agents selection ends follow
+			if pr.id == pAgent && l.key != before {
+				m.agents.follow = false
+			}
+		}
 		if wheel != 0 {
 			l.moveTo(m.items(pr.id, pr.w-5), l.cur+wheel)
+			moved()
 			return nil
 		}
 		if msg.Action != tea.MouseActionPress || msg.Button != tea.MouseButtonLeft {
@@ -444,6 +444,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			its := m.items(pr.id, pr.w-5)
 			if i := l.off + row; i < len(its) {
 				l.moveTo(its, i)
+				moved()
 			}
 		}
 		return nil

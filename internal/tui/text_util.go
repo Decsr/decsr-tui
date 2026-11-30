@@ -108,13 +108,6 @@ func tailPath(p string, w int) string {
 	return "…" + ansi.TruncateLeft(p, ansi.StringWidth(p)-(w-1), "")
 }
 
-func pluralize(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
-}
-
 func truncateOneLine(s string, w int) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	if w <= 0 {
@@ -142,4 +135,17 @@ func cutWords(s string, w int) string {
 		}
 	}
 	return ansi.Truncate(s, w, "…")
+}
+
+// exact cuts or pads lines to h rows of w cells.
+func exact(lines []string, w, h int) []string {
+	out := make([]string, h)
+	for i := range out {
+		l := ""
+		if i < len(lines) {
+			l = lines[i]
+		}
+		out[i] = fit(l, w)
+	}
+	return out
 }
