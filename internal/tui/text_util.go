@@ -122,3 +122,24 @@ func truncateOneLine(s string, w int) string {
 	}
 	return ansi.Truncate(s, w, "…")
 }
+
+// cutWords returns s in at most w cells. A longer s is cut at a word boundary
+// and ends with "…"; when not even the first word fits, that word is cut hard.
+func cutWords(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if ansi.StringWidth(s) <= w {
+		return s
+	}
+	for i := len(s) - 1; i > 0; i-- {
+		if s[i] != ' ' {
+			continue
+		}
+		head := strings.TrimRight(s[:i], " ")
+		if head != "" && ansi.StringWidth(head)+1 <= w {
+			return head + "…"
+		}
+	}
+	return ansi.Truncate(s, w, "…")
+}

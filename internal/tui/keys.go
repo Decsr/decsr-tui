@@ -47,6 +47,7 @@ var globalBindings = []binding{
 	{"tab", "next panel"}, {"1", "jump to panel 1-5"}, {"f", "fetch (not in Commits/Agent)"}, {"p", "pull"}, {"P", "push"},
 	{"z", "undo (reflog)"}, {"Z", "redo"},
 	{"R", "refresh"}, {"/", "filter"}, {"x", "action menu"}, {"?", "help"}, {"@", "toggle command log"},
+	{"+", "next screen mode"}, {"_", "previous screen mode"},
 	{"m", "merge/rebase menu"}, {"esc", "back / cancel network op"}, {"q", "quit"},
 }
 
@@ -146,6 +147,18 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 			return m.homeKey(k)
 		}
 		return m.watchKey(k)
+	}
+	// a custom command on the key keeps its precedence on a focused panel
+	_, custom := m.customFor(k)
+	if inPane := m.main.stg != nil || m.todo != nil || m.mainFocus; inPane || !custom {
+		switch k {
+		case "+":
+			m.mode = (m.mode + 1) % (modeFull + 1)
+			return nil
+		case "_":
+			m.mode = (m.mode + modeFull) % (modeFull + 1)
+			return nil
+		}
 	}
 	if m.main.stg != nil {
 		return m.stagingKey(k)
