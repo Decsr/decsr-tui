@@ -167,3 +167,90 @@ func TestDecorations(t *testing.T) {
 		t.Fatalf("empty = %v", got)
 	}
 }
+
+func TestResolveCommits(t *testing.T) {
+	r := graphRepo(t)
+	d := r.Dir
+	full := strings.TrimSpace(gitCmd(t, d, "rev-parse", "HEAD"))
+	short := strings.TrimSpace(gitCmd(t, d, "rev-parse", "--short", "HEAD"))
+	tree := strings.TrimSpace(gitCmd(t, d, "rev-parse", "HEAD^{tree}"))[:7]
+	got, err := r.ResolveCommits([]string{short, full, "deadbee", "zz", tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{short: full, full: full}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got, err := r.ResolveCommits(nil); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("empty: %v %v", got, err)
+	}
+}
+
+func TestResolveCommitsSkipsTagObjects(t *testing.T) {
+	r := graphRepo(t)
+	d := r.Dir
+	tagObj := strings.TrimSpace(gitCmd(t, d, "rev-parse", "v2"))[:7]
+	commit := strings.TrimSpace(gitCmd(t, d, "rev-parse", "v2^{commit}"))
+	if strings.HasPrefix(commit, tagObj) {
+		t.Skip("tag object and commit share a prefix")
+	}
+	got, err := r.ResolveCommits([]string{tagObj})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got[tagObj]; ok {
+		t.Errorf("tag object id resolved to %v", got)
+	}
+}
+
+func TestFileAt(t *testing.T) {
+	r := newRepo(t)
+	if _, ok, err := r.FileAt("HEAD", "a.txt", 1<<20); ok || err != nil {
+		t.Errorf("new repository: exists %v err %v", ok, err)
+	}
+	write(t, r, "a.txt", "one\n")
+	write(t, r, "my dir/b c.txt", "two\n")
+	commitAll(t, r, "A")
+	first := strings.TrimSpace(gitCmd(t, r.Dir, "rev-parse", "HEAD"))
+	write(t, r, "a.txt", "changed\n")
+	write(t, r, "new.txt", "n\n")
+	if s, ok, err := r.FileAt(first, "a.txt", 1<<20); err != nil || !ok || s != "one\n" {
+		t.Errorf("a.txt: %q %v %v", s, ok, err)
+	}
+	if s, ok, err := r.FileAt(first, "my dir/b c.txt", 1<<20); err != nil || !ok || s != "two\n" {
+		t.Errorf("space: %q %v %v", s, ok, err)
+	}
+	if _, ok, err := r.FileAt(first, "new.txt", 1<<20); ok || err != nil {
+		t.Errorf("uncommitted file: exists %v err %v", ok, err)
+	}
+	if _, ok, err := r.FileAt("", "a.txt", 1<<20); ok || err != nil {
+		t.Errorf("empty rev: exists %v err %v", ok, err)
+	}
+	commitAll(t, r, "B")
+	if s, _, err := r.FileAt(first, "a.txt", 1<<20); err != nil || s != "one\n" {
+		t.Errorf("older hash after a newer commit: %q %v", s, err)
+	}
+	if s, _, err := r.FileAt("HEAD", "a.txt", 1<<20); err != nil || s != "changed\n" {
+		t.Errorf("newer commit: %q %v", s, err)
+	}
+	if _, ok, err := r.FileAt(first, "a.txt", 3); err == nil || !ok {
+		t.Errorf("over the limit: exists %v err %v", ok, err)
+	}
+}
+
+func TestFileAtAppliesContentFilters(t *testing.T) {
+	r := newRepo(t)
+	gitCmd(t, r.Dir, "config", "filter.upper.smudge", "tr a-z A-Z")
+	gitCmd(t, r.Dir, "config", "filter.upper.clean", "tr A-Z a-z")
+	write(t, r, ".gitattributes", "*.txt filter=upper\n")
+	write(t, r, "x.txt", "hello world\n")
+	commitAll(t, r, "A")
+	head := strings.TrimSpace(gitCmd(t, r.Dir, "rev-parse", "HEAD"))
+	if s, ok, err := r.FileAt(head, "x.txt", 1<<20); err != nil || !ok || s != "HELLO WORLD\n" {
+		t.Errorf("filtered text: %q %v %v", s, ok, err)
+	}
+	if stored := gitCmd(t, r.Dir, "show", head+":x.txt"); stored != "hello world\n" {
+		t.Errorf("stored text: %q", stored)
+	}
+}

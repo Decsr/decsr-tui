@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
 )
@@ -68,8 +69,8 @@ type stream struct {
 	result map[string]int   // call_id -> detail length before result text (-1: from the output item)
 	usage  agent.Usage
 
-	firstPrompt, sessCwd, branch, model string
-	started, mtime                      time.Time
+	firstPrompt, sessCwd, turnCwd, branch, model string
+	started, mtime                               time.Time
 }
 
 func newStream(path, cwd string) *stream {
@@ -140,9 +141,14 @@ func (s *stream) handle(line string) {
 			}
 		}
 	case "turn_context":
-		var m struct{ Model string }
-		if json.Unmarshal(rl.Payload, &m) == nil && m.Model != "" {
-			s.model = m.Model
+		var m struct{ Model, Cwd string }
+		if json.Unmarshal(rl.Payload, &m) == nil {
+			if m.Model != "" {
+				s.model = m.Model
+			}
+			if m.Cwd != "" {
+				s.turnCwd = m.Cwd
+			}
 		}
 	case "response_item":
 		s.handleItem(parseItem(rl.Payload), at)
@@ -221,17 +227,20 @@ func (s *stream) handleItem(it item, at time.Time) {
 		s.call(it.CallID, it.Name, it.Arguments, at)
 	case "local_shell_call":
 		var act struct {
-			Command []string `json:"command"`
+			Command    []string `json:"command"`
+			Workdir    string   `json:"workdir"`
+			WorkingDir string   `json:"working_directory"`
+			Cwd        string   `json:"cwd"`
 		}
 		_ = json.Unmarshal(it.Action, &act)
 		cid := it.CallID
 		if cid == "" {
 			cid = it.ID
 		}
-		s.command(cid, "local_shell", act.Command, "", at)
+		s.command(cid, "local_shell", act.Command, "", s.callDir(firstNonEmpty(act.Workdir, act.WorkingDir, act.Cwd)), at)
 	case "custom_tool_call":
 		if it.Name == "apply_patch" {
-			s.patch(it.CallID, it.Name, it.Input, at)
+			s.patch(it.CallID, it.Name, it.Input, s.turnDir(), at)
 		} else {
 			s.add(agent.Activity{ID: it.CallID, Kind: agent.KindTool, State: agent.StateRunning, Tool: it.Name,
 				Title: it.Name, Detail: capStr(it.Input), At: at}, it.CallID)
@@ -265,9 +274,9 @@ func (s *stream) call(callID, name, args string, at time.Time) {
 		if len(cmd) == 0 && str("cmd") != "" {
 			cmd = []string{str("cmd")}
 		}
-		s.command(callID, name, cmd, str("justification"), at)
+		s.command(callID, name, cmd, str("justification"), s.callDir(firstNonEmpty(str("workdir"), str("working_directory"), str("cwd"))), at)
 	case "apply_patch":
-		s.patch(callID, name, firstNonEmpty(str("input"), str("patch")), at)
+		s.patch(callID, name, firstNonEmpty(str("input"), str("patch")), s.turnDir(), at)
 	default:
 		a := agent.Activity{ID: callID, State: agent.StateRunning, Tool: name, At: at, Detail: capStr(args), Kind: agent.KindTool, Title: name}
 		switch name {
@@ -286,6 +295,26 @@ func (s *stream) call(callID, name, args string, at time.Time) {
 	}
 }
 
+// turnDir is the cwd of the latest turn_context, else the session's cwd.
+func (s *stream) turnDir() string {
+	return firstNonEmpty(s.turnCwd, s.curCwd())
+}
+
+// callDir is the directory a shell call runs in: its workdir (joined to the
+// turn directory when relative), else the turn directory.
+func (s *stream) callDir(workdir string) string {
+	base := s.turnDir()
+	switch {
+	case workdir == "":
+		return base
+	case filepath.IsAbs(workdir):
+		return workdir
+	case base == "":
+		return ""
+	}
+	return filepath.Join(base, workdir)
+}
+
 func (s *stream) curCwd() string {
 	if s.sessCwd != "" {
 		return s.sessCwd
@@ -296,13 +325,14 @@ func (s *stream) curCwd() string {
 var shellWrap = regexp.MustCompile(`(?i)^(bash|sh|zsh|cmd|powershell|pwsh)(\.exe)?$`)
 
 // command adds a shell call. A command that runs apply_patch is shown as an edit.
-func (s *stream) command(callID, tool string, cmd []string, why string, at time.Time) {
+// dir is the directory the call runs in.
+func (s *stream) command(callID, tool string, cmd []string, why, dir string, at time.Time) {
 	text := strings.Join(cmd, " ")
 	if len(cmd) >= 3 && shellWrap.MatchString(filepath.Base(cmd[0])) {
 		text = cmd[len(cmd)-1] // bash -lc "<script>"
 	}
 	if i := strings.Index(text, "*** Begin Patch"); i >= 0 && strings.Contains(text[:i], "apply_patch") {
-		s.patch(callID, "apply_patch", text[i:], at)
+		s.patch(callID, "apply_patch", text[i:], patchDir(text[:i], dir), at)
 		return
 	}
 	title := firstLine(text)
@@ -313,8 +343,44 @@ func (s *stream) command(callID, tool string, cmd []string, why string, at time.
 		Title: title, Detail: capStr(text), At: at}, callID)
 }
 
-// patch parses the apply_patch envelope and emits one edit Activity per file.
-func (s *stream) patch(callID, tool, text string, at time.Time) {
+var (
+	plainPatchHead = regexp.MustCompile(`^\s*apply_patch\b[^\n;&|]*$`)
+	literalPath    = regexp.MustCompile(`^[A-Za-z0-9_./@+-]+$`)
+	cdPatchHead    = regexp.MustCompile(`^\s*cd[ \t]+(\S+)[ \t]*&&\s*apply_patch\b[^\n;&|]*$`)
+)
+
+// patchDir is the directory a patch run by the shell text head is taken from:
+// dir for a bare apply_patch, dir joined with the path after a single cd, and
+// empty for any other shape.
+func patchDir(head, dir string) string {
+	head = strings.TrimRightFunc(head, unicode.IsSpace) // the line break before the patch text
+	if plainPatchHead.MatchString(head) {
+		return dir
+	}
+	m := cdPatchHead.FindStringSubmatch(head)
+	if m == nil {
+		return ""
+	}
+	p := m[1]
+	if n := len(p); n >= 2 && (p[0] == '"' || p[0] == '\'') && p[n-1] == p[0] {
+		p = p[1 : n-1]
+	}
+	// only a literal path is read; anything the shell would expand stays unknown
+	if !literalPath.MatchString(p) || p[0] == '-' {
+		return ""
+	}
+	if filepath.IsAbs(p) {
+		return p
+	}
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, p)
+}
+
+// patch parses the apply_patch envelope and emits one edit Activity per file;
+// dir is the directory its relative paths are taken from.
+func (s *stream) patch(callID, tool, text, dir string, at time.Time) {
 	files := agent.ParsePatch(text)
 	if len(files) == 0 {
 		s.add(agent.Activity{ID: callID, Kind: agent.KindEdit, State: agent.StateRunning, Tool: tool,
@@ -327,7 +393,7 @@ func (s *stream) patch(callID, tool, text string, at time.Time) {
 			id = callID + "#" + strconv.Itoa(i)
 		}
 		s.add(agent.Activity{ID: id, Kind: agent.KindEdit, State: agent.StateRunning, Tool: tool,
-			Title: tool + " " + relPath(s.curCwd(), fp.Path), Detail: capStr(text), File: fp.Path,
+			Title: tool + " " + relPath(s.curCwd(), fp.Path), Detail: capStr(text), File: fp.Path, Dir: dir,
 			OldText: fp.OldText, NewText: fp.NewText, Added: fp.Added, Removed: fp.Removed, At: at}, callID)
 	}
 }
@@ -387,6 +453,10 @@ func (s *stream) finish(callID string, failed bool, text string, at time.Time, f
 		}
 		n := len(a.Detail)
 		a.Detail = capStr(a.Detail + "\n\n" + text)
+		a.OutAt = 0
+		if n+2 < len(a.Detail) {
+			a.OutAt = n + 2
+		}
 		if !had {
 			base = n
 		}

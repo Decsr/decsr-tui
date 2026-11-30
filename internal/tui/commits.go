@@ -310,6 +310,10 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 			return m.do(func() error { return m.repo.Commit("", true) })
 		})
 		return nil, true
+	case "Y":
+		if r, found := m.links.commits[c.Hash]; ok && found {
+			return m.jumpToStep(r), true
+		}
 	}
 	return nil, false
 }

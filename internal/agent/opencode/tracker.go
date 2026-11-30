@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
 )
@@ -298,7 +299,7 @@ func (b *built) addTool(partID string, p part, cwd string, at time.Time) {
 		a.Kind, a.File = agent.KindRead, file
 		a.Title = p.Tool + " " + relPath(cwd, file)
 	case "edit", "multiedit":
-		a.Kind, a.File = agent.KindEdit, file
+		a.Kind, a.File, a.Dir = agent.KindEdit, file, cwd
 		a.OldText, a.NewText = str("oldString"), str("newString")
 		if edits, ok := in["edits"].([]any); ok {
 			for _, e := range edits {
@@ -312,7 +313,7 @@ func (b *built) addTool(partID string, p part, cwd string, at time.Time) {
 		a.Removed, a.Added = countLines(a.OldText), countLines(a.NewText)
 		a.Title = p.Tool + " " + relPath(cwd, file)
 	case "write":
-		a.Kind, a.File, a.NewText = agent.KindWrite, file, str("content")
+		a.Kind, a.File, a.Dir, a.NewText = agent.KindWrite, file, cwd, str("content")
 		a.Added = countLines(a.NewText)
 		a.Title = p.Tool + " " + relPath(cwd, file)
 	case "apply_patch", "patch":
@@ -321,6 +322,7 @@ func (b *built) addTool(partID string, p part, cwd string, at time.Time) {
 		files := agent.ParsePatch(patchText)
 		if len(files) == 0 {
 			a.Title, a.Detail = p.Tool, capStr(patchText+"\n\n"+out)
+			a.OutAt = outAt(len(patchText)+2, out, a.Detail)
 			b.acts = append(b.acts, a)
 			return
 		}
@@ -329,9 +331,10 @@ func (b *built) addTool(partID string, p part, cwd string, at time.Time) {
 			if len(files) > 1 {
 				c.ID = id + "#" + strconv.Itoa(i)
 			}
-			c.File, c.OldText, c.NewText, c.Added, c.Removed = fp.Path, fp.OldText, fp.NewText, fp.Added, fp.Removed
+			c.File, c.Dir, c.OldText, c.NewText, c.Added, c.Removed = fp.Path, cwd, fp.OldText, fp.NewText, fp.Added, fp.Removed
 			c.Title = p.Tool + " " + relPath(cwd, fp.Path)
 			c.Detail = capStr(patchText + "\n\n" + out)
+			c.OutAt = outAt(len(patchText)+2, out, c.Detail)
 			b.acts = append(b.acts, c)
 		}
 		return
@@ -353,7 +356,11 @@ func (b *built) addTool(partID string, p part, cwd string, at time.Time) {
 	default:
 		a.Title = firstNonEmpty(p.State.Title, p.Tool)
 	}
-	a.Detail = capStr(strings.TrimSpace(a.Detail + "\n\n" + out))
+	pre := len(a.Detail) + 2
+	joined := a.Detail + "\n\n" + out
+	lead := len(joined) - len(strings.TrimLeftFunc(joined, unicode.IsSpace))
+	a.Detail = capStr(strings.TrimSpace(joined))
+	a.OutAt = outAt(pre-lead, out, a.Detail)
 	b.acts = append(b.acts, a)
 }
 
@@ -419,6 +426,15 @@ func firstLine(s string) string {
 		s = strings.TrimSpace(s[:i])
 	}
 	return s
+}
+
+// outAt validates the index where a result starts in the final detail: 0 when
+// there is no result or the trim or the cap removed its start.
+func outAt(at int, out, detail string) int {
+	if out == "" || at <= 0 || at >= len(detail) {
+		return 0
+	}
+	return at
 }
 
 func capStr(s string) string {

@@ -97,6 +97,13 @@ func (m *Model) commitRows(commits []git.Commit, lanes []laneRow, w int) []item 
 	}
 	out := make([]item, 0, len(commits))
 	for i, c := range commits {
+		ref, marked := m.links.commits[c.Hash]
+		rw := w // the cells of the row without the mark
+		if marked && w >= 3 {
+			rw = w - 2
+		} else {
+			marked = false
+		}
 		var b strings.Builder
 		taken := 0
 		if gw > 0 {
@@ -118,11 +125,11 @@ func (m *Model) commitRows(commits []git.Commit, lanes []laneRow, w int) []item 
 		taken += lenW(c.Short) + 1
 		plain := mark + c.Short + " " + c.Subject
 		if c.Refs != "" {
-			chips, n := chipsOf(c.Refs, w-taken)
+			chips, n := chipsOf(c.Refs, rw-taken)
 			if n > 0 {
 				b.WriteString(chips)
 				taken += n
-				if taken < w {
+				if taken < rw {
 					b.WriteString(" ")
 					taken++
 				}
@@ -131,10 +138,14 @@ func (m *Model) commitRows(commits []git.Commit, lanes []laneRow, w int) []item 
 				plain += " " + d.Name
 			}
 		}
-		if left := w - taken; left > 0 {
+		if left := rw - taken; left > 0 {
 			b.WriteString(truncateOneLine(oneLine(sanitizeText(c.Subject)), left))
 		}
-		out = append(out, item{key: c.Hash, plain: plain, styled: b.String()})
+		styled := b.String()
+		if marked {
+			styled = splitRow(styled, markOf(ref), w)
+		}
+		out = append(out, item{key: c.Hash, plain: plain, styled: styled})
 	}
 	return out
 }

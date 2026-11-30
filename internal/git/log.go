@@ -1,6 +1,9 @@
 package git
 
 import (
+	"context"
+	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -71,4 +74,65 @@ func Decorations(refs string) []Ref {
 		}
 	}
 	return append(append(append(current, branches...), tags...), remotes...)
+}
+
+var hashRe = regexp.MustCompile(`^[0-9a-f]{4,40}$`)
+
+// ResolveCommits maps each abbreviated hash to the full hash of the one commit
+// it names. A hash that names no commit, or more than one object, is left out.
+func (r *Repo) ResolveCommits(short []string) (map[string]string, error) {
+	res := map[string]string{}
+	var asked []string
+	var in strings.Builder
+	for _, h := range short {
+		if hashRe.MatchString(h) {
+			asked = append(asked, h)
+			in.WriteString(h + "^{commit}\n")
+		}
+	}
+	if len(asked) == 0 {
+		return res, nil
+	}
+	out, err := r.execEnv(context.Background(), in.String(), false, nil, "cat-file", "--batch-check")
+	if err != nil {
+		return nil, err
+	}
+	for i, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		f := strings.Fields(line)
+		if i < len(asked) && len(f) >= 2 && f[1] == "commit" && strings.HasPrefix(f[0], strings.ToLower(asked[i])) {
+			res[asked[i]] = f[0]
+		}
+	}
+	return res, nil
+}
+
+// FileAt returns the text of path (relative to the repository, slash
+// separated) in the commit rev, converted as the working tree would hold it
+// (content filters, line endings). exists is false when the commit has no
+// such file. An error means the file is there but could not be read or is
+// larger than limit bytes.
+func (r *Repo) FileAt(rev, path string, limit int64) (text string, exists bool, err error) {
+	if rev == "" {
+		return "", false, nil
+	}
+	spec := rev + ":" + path
+	if _, err := r.read("cat-file", "-e", spec); err != nil {
+		return "", false, nil
+	}
+	sz, err := r.read("cat-file", "-s", spec)
+	if err != nil {
+		return "", true, err
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(sz), 10, 64)
+	if err != nil {
+		return "", true, err
+	}
+	if n > limit {
+		return "", true, fmt.Errorf("%s is larger than %d bytes", spec, limit)
+	}
+	out, err := r.read("cat-file", "--filters", spec)
+	if err != nil {
+		return "", true, err
+	}
+	return out, true, nil
 }

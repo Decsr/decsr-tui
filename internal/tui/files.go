@@ -92,14 +92,23 @@ func fileRow(f *git.File, indent, name string) item {
 	return item{key: f.Path, plain: plain, styled: indent + xs + ys + " " + name}
 }
 
-func (m *Model) filesItems(int) []item {
+// marked puts the mark of path, when it has one, at the right edge of a w-cell file row.
+func (m *Model) marked(it item, path string, w int) item {
+	if r, ok := m.links.files[path]; ok {
+		it.styled = splitRow(it.styled, markOf(r), w)
+	}
+	return it
+}
+
+// filesItems are the rows of the Files list at w cells.
+func (m *Model) filesItems(w int) []item {
 	p := &m.files
 	var out []item
 	if !p.tree || p.list.filter != "" {
 		fs := append([]git.File(nil), p.files...)
 		sort.Slice(fs, func(a, b int) bool { return fs[a].Path < fs[b].Path })
 		for i := range fs {
-			out = append(out, fileRow(&fs[i], "", fs[i].Path))
+			out = append(out, m.marked(fileRow(&fs[i], "", fs[i].Path), fs[i].Path, w))
 		}
 		return out
 	}
@@ -108,7 +117,7 @@ func (m *Model) filesItems(int) []item {
 		for _, k := range n.kids {
 			ind := strings.Repeat("  ", depth)
 			if k.file != nil {
-				out = append(out, fileRow(k.file, ind, k.name))
+				out = append(out, m.marked(fileRow(k.file, ind, k.name), k.file.Path, w))
 				continue
 			}
 			mark := "▾ "
@@ -263,6 +272,10 @@ func (m *Model) filesKey(k string) (tea.Cmd, bool) {
 	case "`":
 		p.tree = !p.tree
 		return nil, true
+	case "Y":
+		if r, ok := m.links.files[path]; ok && !isDir {
+			return m.jumpToStep(r), true
+		}
 	}
 	return nil, false
 }

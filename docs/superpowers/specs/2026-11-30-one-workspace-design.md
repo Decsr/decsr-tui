@@ -381,20 +381,49 @@ Built only from recorded activities of tracked sessions. Nothing is matched by
 time or by author.
 
 - **File mark.** Among the tracked sessions of the open worktree, the node with
-  the latest successful edit, write or patch activity on that path gives the
-  file its mark. A file changed by a shell command or by hand has no mark.
+  the latest successful edit, write or patch activity on that path is the
+  candidate; "latest" is the time the step finished. The file gets the mark
+  when the uncommitted change holds text of that step: a line of the text it
+  added, with the space at both ends taken off, that occurs in the working
+  file and nowhere in the file at `HEAD`; or a line of the text it removed
+  that occurs in the file at `HEAD` and nowhere in the working file. Lines
+  that are in both the old and the new text of the step, and empty lines, do
+  not count. A step that recorded no text (a patch that deletes a file) marks
+  a file that `HEAD` has and the working tree has not. The file at `HEAD` is
+  read as the working tree would hold it (content filters, line endings); a
+  file over 4 MiB, or one that can not be read, gets no mark. A file changed
+  by a shell command or by hand has no mark, and neither has a file whose
+  agent edit is already committed.
+- **Paths.** An absolute path is taken as it is. A relative path is taken from
+  the directory the session file records for that step: the turn directory of
+  a codex patch, the working directory of the shell call that ran it (also
+  after one leading `cd <path> &&` with a literal path), the session directory
+  for opencode. When that directory is not recorded exactly, the step gives no
+  mark and no jump.
 - **Commit mark.** A command step that ran `git commit` and whose recorded
   output holds the commit line (`[main eb3ae7a] subject`) gives the hash. The
-  mark is set only when that hash resolves to exactly one commit of the
-  repository. Commit marks use every tracked session, since all worktrees share
-  one commit store.
-- **Jumps.** One key, the same in both directions:
+  sources record where the output starts inside the step's text, so a line
+  quoted in the command (a commit message) is never read as one. The mark is
+  set only when that hash resolves to exactly one commit of the repository
+  and the full hash starts with the one printed. Commit marks use every
+  tracked session, since all worktrees share one commit store. A hash that
+  does not resolve is asked again after `R` and after a fetch, pull or push.
+- **Jumps.** `Y`, the same key in both directions:
   - from a marked file to its step (Agents, that node, Steps, that step
     selected, follow off);
-  - from an edit step to the file in Files, when it is among the working tree
-    changes;
-  - from a marked commit to its step, and from a `git commit` step to the
-    commit in Commits.
+  - from a done edit step, or a row of a node's Files tab, to the file in
+    Files, when it is among the working tree changes; the folders above it are
+    opened and a filter of the list is cleared;
+  - from a marked commit to its step (in Commits and in a branch's commit
+    list), and from a `git commit` step to the commit in Commits (the last
+    commit line of the step that is listed).
+- A jump lands or says why not in the notice line, and then changes nothing
+  else: the file has no change in the working tree, the file is not in this
+  worktree, the hash is not a commit of this repository, the commit is not
+  listed (`ctrl+g` shows all branches) or is older than the commits listed.
+  The footer lists `Y` only when it lands.
+- Marks come from tracked sessions (live, unfolded or selected) and go when a
+  session is no longer tracked.
 
 ### 10. Keys
 
@@ -404,6 +433,8 @@ time or by author.
 - `H`, `G` and `W` are removed. `1` to `6`, `tab` and `shift+tab` move between
   panels.
 - `ctrl+g` in Commits switches between the current branch and all branches.
+- `Y` follows a mark to its agent step, and goes from a step to its file or
+  commit (section 9).
 - `enter` deeper, `esc` back, `+` and `_` screen mode, `/` filter, `?` help,
   `@` command log, `ctrl+d`/`ctrl+u` and `pgdn`/`pgup` scroll the main pane
   from anywhere.
@@ -508,8 +539,29 @@ To be run again on the finished diff.
 ## Known limits
 
 - A change made by a shell command or by hand has no file mark.
+- An edit whose text the file at `HEAD` already holds somewhere, or that
+  changes only empty lines, gives no file mark: nothing of it shows in the
+  change. Several part-of-line edits of one multi-edit call are glued together
+  in the session data and can prove nothing either.
+- A file a step wrote whole keeps its mark while any line of what the step
+  wrote, that `HEAD` does not have, is still in the file; that can be a line
+  that was already uncommitted before the step.
+- Two codex patches of the same relative file name in different directories
+  share one row of a node's Files tab; `Y` there goes to the file of the later
+  one. A step of a worktree that lies inside the open one is told its file has
+  no change, not that it is in another worktree.
+- A relative path gives no mark when its directory is not recorded exactly,
+  for example a codex patch run through a shell line other than `apply_patch`
+  or `cd <path> && apply_patch`.
+- On macOS and Windows a session whose directory differs from the worktree's
+  only in the case of its letters gets no file marks.
 - An agent commit has no mark when the recorded output was cut before the
   commit line, or when the commit was made in a way that prints no such line.
+  `git cherry-pick`, `revert` and `merge` run by a step are not read as
+  commits made.
+- A commit that is rewritten later (amended, rebased) has a new hash and no
+  mark.
+- A jump to a commit that is not listed does not change the view.
 - A session started in a subdirectory of the repository is not listed.
 - A session that starts in another worktree can take about 20 seconds to
   appear. Listing costs one pass of the session source per worktree; the codex
@@ -564,8 +616,9 @@ To be run again on the finished diff.
 ## Left to the builder
 
 - The summary text in the title rows of the Status and Agents panels.
-- The jump key, picked from the keys that are free in every panel. (The
+- The jump key is `Y`: neither lazygit nor this program binds it in any
+  panel, and every lowercase letter is taken by one of the two. (The
   all-branches key is `ctrl+g`: it was the key of the old text graph, which
   also showed every branch.)
 - How the Steps list keeps its scroll position while new steps arrive.
-- Where the commit-line parsing lives (`internal/agent` or `internal/tui`).
+- The commit-line parsing lives in `internal/agent` (`CommitHashes`).

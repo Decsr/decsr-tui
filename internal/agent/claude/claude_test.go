@@ -98,6 +98,9 @@ func TestTrackerSnapshot(t *testing.T) {
 		t1.Duration != 2*time.Second || !strings.Contains(t1.Detail, "all passed") {
 		t.Errorf("t1: %+v", t1)
 	}
+	if t1.OutAt == 0 || t1.Detail[t1.OutAt:] != "ok  all passed" || !strings.HasSuffix(t1.Detail[:t1.OutAt], "\n\n") {
+		t.Errorf("t1 OutAt %d in %q", t1.OutAt, t1.Detail)
+	}
 	t2 := byID(s.Activities, "toolu_t2")
 	if t2.State != agent.StateFailed || t2.Title != "Run failing thing" {
 		t.Errorf("t2: %+v", t2)
@@ -106,6 +109,9 @@ func TestTrackerSnapshot(t *testing.T) {
 	if t3.Kind != agent.KindEdit || t3.Removed != 2 || t3.Added != 3 || t3.OldText != "a\nb" ||
 		!strings.Contains(t3.Title, "x.go") || t3.State != agent.StateDone || !strings.Contains(t3.Detail, "edited") {
 		t.Errorf("t3: %+v", t3)
+	}
+	if t5 := byID(s.Activities, "toolu_t5"); t5.OutAt != 0 {
+		t.Errorf("t5 has no result: %+v", t5)
 	}
 	if t5 := byID(s.Activities, "toolu_t5"); t5.State != agent.StateRunning {
 		t.Errorf("t5 should be running: %+v", t5)
@@ -257,5 +263,45 @@ func TestCleanPrompt(t *testing.T) {
 func TestEncodeDirLinux(t *testing.T) {
 	if got := EncodeDir("/home/u/my repo"); got != "-home-u-my-repo" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCommitStep(t *testing.T) {
+	root, src := setup(t)
+	f, err := os.OpenFile(filepath.Join(root, "-work-demo", "s1.jsonl"), os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	f.WriteString(`{"type":"assistant","uuid":"a7","timestamp":"2026-01-01T10:02:00Z","message":{"id":"m7","content":[{"type":"tool_use","id":"toolu_g1","name":"Bash","input":{"command":"git commit -m \"x\""}}]}}` + "\n")
+	f.WriteString(`{"type":"user","uuid":"u7","timestamp":"2026-01-01T10:02:01Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_g1","content":"[main eb3ae7a] x"}]}}` + "\n")
+	tr := src.Open(sessionByID(t, src, "s1"))
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	g := byID(tr.Snapshot().Activities, "toolu_g1")
+	if g.OutAt == 0 || g.Detail[g.OutAt:] != "[main eb3ae7a] x" || g.Detail[:g.OutAt] != "git commit -m \"x\"\n\n" {
+		t.Fatalf("g1: %+v", g)
+	}
+	if got := agent.CommitHashes(g); len(got) != 1 || got[0] != "eb3ae7a" {
+		t.Errorf("hashes %v", got)
+	}
+}
+
+func TestEditStepHasNoDir(t *testing.T) {
+	root, src := setup(t)
+	f, err := os.OpenFile(filepath.Join(root, "-work-demo", "s1.jsonl"), os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	f.WriteString(`{"type":"assistant","uuid":"a8","timestamp":"2026-01-01T10:02:00Z","message":{"id":"m8","content":[{"type":"tool_use","id":"toolu_e1","name":"Edit","input":{"file_path":"/work/demo/x.go","old_string":"a","new_string":"b"}}]}}` + "\n")
+	tr := src.Open(sessionByID(t, src, "s1"))
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	g := byID(tr.Snapshot().Activities, "toolu_e1")
+	if g.Kind != agent.KindEdit || g.File != "/work/demo/x.go" || g.Dir != "" {
+		t.Fatalf("toolu_e1: %+v", g)
 	}
 }
