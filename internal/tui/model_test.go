@@ -22,16 +22,39 @@ import (
 
 type fakeSource struct {
 	sessions []agent.Session
-	snap     agent.Snapshot            // the snapshot of a session that has none of its own
-	snaps    map[string]agent.Snapshot // per session id
-	opened   []string                  // the ids Open was called with, in order
-	pollErr  map[string]error          // per session id: what Poll returns
-	sessErr  error                     // what Sessions returns as its error
+	snap     agent.Snapshot             // the snapshot of a session that has none of its own
+	snaps    map[string]agent.Snapshot  // per session id
+	opened   []string                   // the ids Open was called with, in order
+	pollErr  map[string]error           // per session id: what Poll returns
+	sessErr  error                      // what Sessions returns as its error
+	byDir    map[string][]agent.Session // per directory; when nil, sessions answers for every directory
+	dirErr   map[string]error           // per directory: the error Sessions returns
+	called   []string                   // the directories Sessions was called with, in order
+	gate     chan struct{}              // when set, Sessions waits to receive from it first
 }
 
-func (f *fakeSource) Name() string                             { return "claude" }
-func (f *fakeSource) Sessions(string) ([]agent.Session, error) { return f.sessions, f.sessErr }
-func (f *fakeSource) add(a agent.Activity)                     { f.snap.Activities = append(f.snap.Activities, a) }
+func (f *fakeSource) Name() string { return "claude" }
+func (f *fakeSource) Sessions(dir string) ([]agent.Session, error) {
+	f.called = append(f.called, dir)
+	if f.gate != nil {
+		<-f.gate
+	}
+	for d, err := range f.dirErr {
+		if agent.SameDir(d, dir) {
+			return nil, err
+		}
+	}
+	if f.byDir != nil {
+		for d, ss := range f.byDir {
+			if agent.SameDir(d, dir) {
+				return ss, f.sessErr
+			}
+		}
+		return nil, f.sessErr
+	}
+	return f.sessions, f.sessErr
+}
+func (f *fakeSource) add(a agent.Activity) { f.snap.Activities = append(f.snap.Activities, a) }
 
 func (f *fakeSource) Open(s agent.Session) agent.Tracker {
 	f.opened = append(f.opened, s.ID)
