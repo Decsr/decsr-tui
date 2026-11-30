@@ -9,7 +9,7 @@ import (
 func (m *Model) stashItems(int) []item {
 	var out []item
 	for _, s := range m.stashes.stashes {
-		t := "{" + itoa(s.Index) + "} " + s.Subject
+		t := "{" + itoa(s.Index) + "} " + oneLine(sanitizeText(s.Subject))
 		out = append(out, item{key: s.Subject, plain: t, styled: t})
 	}
 	return out
