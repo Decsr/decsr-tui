@@ -91,10 +91,19 @@ func (m *Model) bindings() []binding {
 	case pStash:
 		return []binding{{" ", "apply"}, {"g", "pop"}, {"d", "drop"}}
 	case pAgent:
+		_, other := m.sessionHome(m.homeSid())
 		if m.agents.drill != nil {
-			return []binding{{"enter", "open"}, {"[", "prev tab"}, {"]", "next tab"}, {"f", "follow"}, {"esc", "back"}}
+			bs := []binding{{"enter", "open"}, {"[", "prev tab"}, {"]", "next tab"}, {"f", "follow"}}
+			if other {
+				bs = append(bs, binding{"w", "its worktree"})
+			}
+			return append(bs, binding{"esc", "back"})
 		}
-		return []binding{{"enter", "steps"}, {" ", "fold"}, {"f", "follow"}}
+		bs := []binding{{"enter", "steps"}, {" ", "fold"}, {"f", "follow"}}
+		if other {
+			bs = append(bs, binding{"w", "its worktree"})
+		}
+		return bs
 	}
 	return nil
 }
@@ -233,7 +242,7 @@ func (m *Model) globalKey(k string) tea.Cmd {
 	case "P":
 		return m.push()
 	case "R":
-		return tea.Batch(m.loadCmd(true), m.sessionsCmd())
+		return tea.Batch(m.loadCmd(true), m.sessionsCmd(true))
 	case "m":
 		if m.state != 0 {
 			m.stateMenu()

@@ -247,16 +247,17 @@ Agents.
   A session row is that session's root node. Its subagents are nested under it
   with tree lines, nested ones deeper.
 - Session row: fold mark (`▾`/`▸`), live dot (`●` live, `○` idle), runner
-  glyph, title, branch chip when the session belongs to another worktree,
-  tokens, age.
+  glyph, title, branch chip when the session belongs to another worktree
+  (`[feat/tests]`; the title gives way to it, never the chip), tokens, age.
 - Node row: tree line, status glyph (a spinner while running), label, then its
   short description dim when there is room, tokens.
 - A live session starts unfolded when it first appears; an idle one starts
   folded. A fold the user made sticks.
 - `space` folds or unfolds, `enter` opens the selected node, `f` toggles
-  follow, `/` filters by session title and node label. On a session of another
-  worktree one key switches the screen to that worktree (today's worktree
-  switch).
+  follow, `/` filters by session title, node label and worktree branch. On a
+  session of another worktree, `w` switches the screen to that worktree
+  (today's worktree switch) and opens the session again there; the footer
+  shows `w` only then.
 - Main pane: the live view of the selected node. The running line (runner,
   model, duration, tokens in, out and cached; `~` marks estimates), the `ctx`
   meter when the model window is known, the cost when a price is configured,
@@ -303,8 +304,12 @@ Agents.
 - A notice about a session (`subagent Explore started`, `claude finished`)
   names the session.
 - Trackers are polled every `refresh.agentMillis`, whatever panel has focus.
-- The session list is refreshed on today's schedule. `Sessions(dir)` is called
-  once per worktree directory of the repository.
+- The session list is refreshed on today's schedule. The open worktree is
+  listed on every refresh, the other worktrees of the repository on every
+  fifth (about 20 seconds) and at once at startup, after a worktree switch and
+  on `R`. Listings never run side by side. A worktree git marks prunable is
+  left out. A session listed under two worktree directories belongs to the one
+  its own working directory names.
 - The throwaway node-count reads (`counts`, `countsCmd`) are removed.
 
 ### 6. Files panel
@@ -469,6 +474,10 @@ To be run again on the finished diff.
 - An agent commit has no mark when the recorded output was cut before the
   commit line, or when the commit was made in a way that prints no such line.
 - A session started in a subdirectory of the repository is not listed.
+- A session that starts in another worktree can take about 20 seconds to
+  appear. Listing costs one pass of the session source per worktree; the codex
+  and opencode sources scan their whole history on each pass. A source that
+  lists several directories in one pass is future work in `internal/agent`.
 - A session of another worktree shows its steps and its own files, but the git
   panels and the file marks describe the open worktree only.
 - A drill into a node with thousands of steps draws every step row on each

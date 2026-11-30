@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -112,7 +113,12 @@ type Model struct {
 	polls   int
 	quit    bool
 
-	started bool // the first session list has been handled
+	where   map[string]git.Worktree // by session id, from the session lists
+	listing bool                    // a session listing is in flight
+	started bool                    // the first session list has been handled
+	reopen  string                  // the session to open when the lists of a switched worktree arrive
+	others  []agent.Session         // the sessions of the other worktrees, from the last full listing
+	partial int                     // the partial listings since the last full one
 	note    notice
 	clock   func() time.Time // nil means time.Now; tests set it
 }
@@ -156,7 +162,10 @@ type (
 	}
 	sessionsMsg struct {
 		sessions []agent.Session
-		err      error // the source could not list them
+		err      error                   // the source could not list them
+		dir      string                  // the open directory the listing was made for
+		where    map[string]git.Worktree // by session id: the worktree the session runs in
+		partial  bool                    // only the open directory was listed
 	}
 	agentMsg struct {
 		id      string
@@ -212,7 +221,7 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(m.startup(), m.tickStatus(), m.tickAgent())
 }
 
-func (m *Model) startup() tea.Cmd { return tea.Batch(m.loadCmd(true), m.sessionsCmd()) }
+func (m *Model) startup() tea.Cmd { return tea.Batch(m.loadCmd(true), m.sessionsCmd(true)) }
 
 // loadCmd reads git state; full also reads branches, commits and stashes.
 func (m *Model) loadCmd(full bool) tea.Cmd {
@@ -239,11 +248,77 @@ func (m *Model) loadCmd(full bool) tea.Cmd {
 	}
 }
 
-func (m *Model) sessionsCmd() tea.Cmd {
-	src, dir := m.src, m.repo.Dir
+// sessionsCmd lists the sessions, one listing at a time: of every worktree of
+// the repository when full, else of the open directory only. It reads only
+// what it captured.
+func (m *Model) sessionsCmd(full bool) tea.Cmd {
+	if m.listing {
+		return nil
+	}
+	m.listing = true
+	if full {
+		m.partial = 0
+	} else {
+		m.partial++
+	}
+	src, repo := m.src, m.repo
+	dir := repo.Dir
 	return func() tea.Msg {
-		ss, err := src.Sessions(dir)
-		return sessionsMsg{ss, err}
+		if !full {
+			ss, err := src.Sessions(dir)
+			msg := sessionsMsg{dir: dir, partial: true, err: err, where: map[string]git.Worktree{}}
+			for _, s := range ss {
+				msg.where[s.ID] = git.Worktree{Path: dir}
+			}
+			msg.sessions = ss
+			return msg
+		}
+		wts, _ := repo.Worktrees()
+		var list []git.Worktree
+		open := false
+		for _, w := range wts {
+			if w.Bare || w.Path == "" || w.Prunable {
+				continue
+			}
+			open = open || agent.SameDir(w.Path, dir)
+			list = append(list, w)
+		}
+		if !open {
+			list = append([]git.Worktree{{Path: dir, Main: len(list) == 0}}, list...)
+		}
+		msg := sessionsMsg{dir: dir, where: map[string]git.Worktree{}}
+		first := map[string]git.Worktree{} // the worktree a session was first listed under
+		var all []agent.Session
+		for _, w := range list {
+			ss, err := src.Sessions(w.Path)
+			if err != nil {
+				if agent.SameDir(w.Path, dir) {
+					msg.err = err
+					return msg
+				}
+				continue
+			}
+			for _, s := range ss {
+				if _, seen := first[s.ID]; seen {
+					continue
+				}
+				first[s.ID] = w
+				all = append(all, s)
+			}
+		}
+		for _, s := range all {
+			home := first[s.ID]
+			for _, w := range list {
+				if s.Cwd != "" && agent.SameDir(w.Path, s.Cwd) {
+					home = w
+					break
+				}
+			}
+			msg.where[s.ID] = home
+		}
+		sort.SliceStable(all, func(i, j int) bool { return all[i].Updated.After(all[j].Updated) })
+		msg.sessions = all
+		return msg
 	}
 }
 
@@ -305,10 +380,25 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case dataMsg:
 		return m.applyData(msg)
 	case sessionsMsg:
+		if msg.dir != m.repo.Dir { // a listing of a worktree we left
+			return nil
+		}
+		m.listing = false
 		if msg.err != nil { // keep the list we have
 			return nil
 		}
-		return m.applySessions(msg.sessions)
+		ss, where := msg.sessions, msg.where
+		if msg.partial {
+			ss, where = m.mergePartial(ss, where)
+		} else {
+			m.others = nil
+			for _, s := range ss {
+				if w, ok := where[s.ID]; ok && !agent.SameDir(w.Path, m.repo.Dir) {
+					m.others = append(m.others, s)
+				}
+			}
+		}
+		return m.applySessions(ss, where)
 	case agentMsg:
 		return m.applyAgent(msg)
 	case customDoneMsg:
@@ -347,10 +437,38 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
+// mergePartial is the list and the homes after a listing of the open directory
+// only: the fresh sessions plus the remembered ones of the other worktrees,
+// last updated first. A session the model knows keeps its home.
+func (m *Model) mergePartial(fresh []agent.Session, where map[string]git.Worktree) ([]agent.Session, map[string]git.Worktree) {
+	all := append([]agent.Session(nil), fresh...)
+	seen := map[string]bool{}
+	for _, s := range fresh {
+		seen[s.ID] = true
+	}
+	for _, s := range m.others {
+		if !seen[s.ID] {
+			all = append(all, s)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Updated.After(all[j].Updated) })
+	out := map[string]git.Worktree{}
+	for _, s := range all {
+		if w, ok := m.where[s.ID]; ok {
+			out[s.ID] = w
+		} else if w, ok := where[s.ID]; ok {
+			out[s.ID] = w
+		}
+	}
+	return all, out
+}
+
+// sessionsEvery lists the sessions on every second status poll, about every
+// 4s; every fifth listing is a full one.
 func (m *Model) sessionsEvery() tea.Cmd {
 	m.polls++
-	if m.polls%2 == 0 { // every second status poll, so about every 4s
-		return m.sessionsCmd()
+	if m.polls%2 == 0 {
+		return m.sessionsCmd(m.partial >= 4)
 	}
 	return nil
 }
@@ -411,11 +529,26 @@ func isRejected(err error) bool {
 // the first session whose id starts with the given prefix; else, when a listed
 // session is live and the focus is still on Status with no popup open, the
 // focus goes to Agents with follow on. No later list moves the focus.
-func (m *Model) applySessions(ss []agent.Session) tea.Cmd {
+func (m *Model) applySessions(ss []agent.Session, where map[string]git.Worktree) tea.Cmd {
 	m.store.setSessions(ss)
+	old := m.where
+	m.where = where
+	for _, s := range m.store.sessions { // the store keeps a missing session for one refresh
+		if _, ok := m.where[s.ID]; !ok {
+			if w, ok := old[s.ID]; ok {
+				m.where[s.ID] = w
+			}
+		}
+	}
 	m.checkDrill()
 	if _, ok := m.store.session(m.agents.pin); !ok {
 		m.agents.pin = ""
+	}
+	if id := m.reopen; id != "" {
+		m.reopen = ""
+		if s, ok := m.store.session(id); ok {
+			return m.openAgents(s)
+		}
 	}
 	if m.started {
 		return m.syncAgents()
@@ -487,6 +620,8 @@ func (m *Model) switchRepo(dir string) tea.Cmd {
 	m.commits = commitsPanel{}
 	m.stashes = stashPanel{}
 	m.store = newAgentStore(m.src)
+	m.where, m.listing = nil, false
+	m.others, m.partial, m.reopen = nil, 0, ""
 	m.agents = agentsPanel{follow: true}
 	m.main = mainView{}
 	m.focus, m.mainFocus = pFiles, false

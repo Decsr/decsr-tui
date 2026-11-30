@@ -224,8 +224,17 @@ func (m *Model) dashSessionRows(w int) []string {
 		if n := m.nodesOf(s); n > 0 {
 			meta = plural(n, "node", "nodes") + " · " + meta
 		}
-		left := dot + " " + runnerBadge(runner, iconsUnicode) + " " + sText.Render(title)
-		out = append(out, "  "+splitRow(left, sDim.Render(meta), max(w-2, 1)))
+		prefix := dot + " " + runnerBadge(runner, iconsUnicode) + " "
+		right := sDim.Render(meta)
+		chip := m.homeChip(s.ID)
+		if chip != "" {
+			title = fitTitle(title, prefix, chip, right, max(w-2, 1))
+		}
+		left := prefix + sText.Render(title)
+		if chip != "" {
+			left += " " + chip
+		}
+		out = append(out, "  "+splitRow(left, right, max(w-2, 1)))
 	}
 	return out
 }

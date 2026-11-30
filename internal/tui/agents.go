@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"path/filepath"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
+	"github.com/Decsr/decsr-tui/internal/git"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
@@ -194,6 +197,31 @@ func (m *Model) agentItems(w int) []item {
 	return out
 }
 
+// sessionHome is the worktree a session runs in; other: it is not the open one.
+func (m *Model) sessionHome(sid string) (wt git.Worktree, other bool) {
+	wt, ok := m.where[sid]
+	return wt, ok && !agent.SameDir(wt.Path, m.repo.Dir)
+}
+
+// homeChip is "[feat/tests]" for a session of another worktree, else "". The
+// name is the branch, the short head of a detached worktree, or the base name
+// of its path, cut to 20 cells.
+func (m *Model) homeChip(sid string) string {
+	wt, other := m.sessionHome(sid)
+	if !other {
+		return ""
+	}
+	name := wt.Branch
+	if name == "" && wt.Detached && len(wt.Head) > 0 {
+		name = wt.Head[:min(7, len(wt.Head))]
+	}
+	if name == "" {
+		name = filepath.Base(wt.Path)
+	}
+	name = truncateOneLine(oneLine(sanitizeText(name)), 20)
+	return lipgloss.NewStyle().Foreground(ui.GroupProject).Render("[" + name + "]")
+}
+
 // sessionItem is the row of a session: fold mark, live dot, runner, title,
 // and on the right its tokens and age.
 func (m *Model) sessionItem(r agentRow, w int) item {
@@ -218,8 +246,29 @@ func (m *Model) sessionItem(r agentRow, w int) item {
 	if tokens > 0 {
 		right = sDim.Render(tokCompact(tokens)) + " " + right
 	}
-	left := sDim.Render(fold) + " " + dot + " " + runnerBadge(r.node.runner, iconsUnicode) + " " + sText.Render(title)
-	return item{key: r.key, plain: r.node.runner + " " + title, styled: splitRow(left, right, max(w, 1))}
+	prefix := sDim.Render(fold) + " " + dot + " " + runnerBadge(r.node.runner, iconsUnicode) + " "
+	plain := r.node.runner + " " + title
+	chip := m.homeChip(s.ID)
+	if chip != "" {
+		plain += " " + ansi.Strip(chip)
+		title = fitTitle(title, prefix, chip, right, max(w, 1))
+	}
+	left := prefix + sText.Render(title)
+	if chip != "" {
+		left += " " + chip
+	}
+	return item{key: r.key, plain: plain, styled: splitRow(left, right, max(w, 1))}
+}
+
+// fitTitle cuts title to the room a row of w cells leaves for it after its
+// prefix, the chip with its space and the right side, never below 4 cells, so
+// the chip is never cut away.
+func fitTitle(title, prefix, chip, right string, w int) string {
+	room := w - lenW(right) - lenW(prefix) - lenW(chip) - 1
+	if lenW(right) > 0 {
+		room--
+	}
+	return ansi.Truncate(title, max(room, 4), "…")
 }
 
 // nodeItem is the row rows[i] of a subagent: tree branch, status glyph, label
@@ -280,6 +329,33 @@ func (m *Model) openDrill(sid, node string) {
 	}
 }
 
+// homeSid is the session the w key acts on: the drilled one, else the selected
+// row's; empty without one.
+func (m *Model) homeSid() string {
+	if d := m.agents.drill; d != nil {
+		return d.sid
+	}
+	if r, ok := m.agentSel(); ok {
+		return r.sid
+	}
+	return ""
+}
+
+// switchToSession switches to the worktree of session sid and opens the session
+// there; it does nothing for a session of the open worktree.
+func (m *Model) switchToSession(sid string) tea.Cmd {
+	wt, other := m.sessionHome(sid)
+	if !other {
+		return nil
+	}
+	before := m.repo
+	cmd := m.switchRepo(wt.Path)
+	if m.repo != before {
+		m.reopen = sid
+	}
+	return cmd
+}
+
 // agentsKey handles the keys of the Agents panel.
 func (m *Model) agentsKey(k string) (tea.Cmd, bool) {
 	a := &m.agents
@@ -303,6 +379,8 @@ func (m *Model) agentsKey(k string) (tea.Cmd, bool) {
 	case "f":
 		m.toggleFollow()
 		return nil, true
+	case "w":
+		return m.switchToSession(m.homeSid()), true
 	case "enter":
 		r, ok := m.agentSel()
 		if !ok {
@@ -335,6 +413,8 @@ func (m *Model) drillKey(k string) (tea.Cmd, bool) {
 	case "f":
 		m.toggleFollow()
 		return nil, true
+	case "w":
+		return m.switchToSession(m.homeSid()), true
 	case "esc":
 		a.list.key = d.rowKey()
 		a.drill = nil
