@@ -90,8 +90,7 @@ func (m *Model) tagsKey(k string) (tea.Cmd, bool) {
 		})
 		return nil, true
 	case "enter":
-		m.mainFocus = true
-		return nil, true
+		return m.openBranchDrill(t.Name, t.Ref), true
 	}
 	return nil, false
 }

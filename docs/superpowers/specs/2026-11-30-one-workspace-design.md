@@ -326,17 +326,53 @@ commit lists its files; `enter` on a file focuses the diff in the main pane;
 `esc` goes back one level. The listed commits are read-only, except that `C`
 copies one for cherry-pick.
 
+- The rows are those of the Commits panel: graph, hash, chips, subject. Commits
+  copied there are pasted oldest first, whatever the order they were copied in.
+- The list is read again on every full refresh, so it follows a branch or tag
+  that moves. When the branch or tag is gone the list closes and the notice
+  line says so.
+- Git is asked for the full ref name (`refs/heads/…`, `refs/remotes/…`,
+  `refs/tags/…`), so a branch and a tag that share a name stay apart.
+- Inside the list the keys of the branch or tag do nothing (`P` does not push
+  in a tag's list), `R` is the refresh, and the custom-command context is
+  `commits` with the row on screen as the selected commit.
+- The tab bar of a panel is drawn only when it fits whole. In a narrow panel
+  the title names the active tab instead (`4 Branches · Local`). A commit list
+  has no tab bar.
+
 ### 8. Commits panel
 
 - An own lane renderer built from each commit's parents: one row per commit,
-  lane glyphs (`◯ │ ╮ ╯ ─`) in colours that cycle through the group colours,
-  then the short hash, the subject, branch and tag names as chips, and the
-  runner glyph at the right for an agent's commit.
+  lane glyphs in colours that cycle through the group colours, then the short
+  hash, branch and tag names as chips, the subject, and the runner glyph at
+  the right for an agent's commit.
+- Glyphs: `◯` a commit, `│` a lane, `─ ╮ ╯` a branch that starts or ends,
+  and `┬ ┴ ┤ ├ ┼` for an octopus merge and for a line that ends in a lane
+  that goes on. A lane that passes wins over a line that crosses it
+  (`◯─│─┤`). A lane takes the colour of its column: `GroupSession`,
+  `GroupRun`, `GroupAgents`, `GroupUsage`, `GroupProject`, then again.
+- The graph column has one width for the whole list: the widest row, at most
+  `max(3, (w-8)/3)` cells of a row `w` cells wide. A wider row is cut and ends
+  with `…`; the full-screen mode shows more lanes.
+- Chips: `[*main]` the checked-out branch (`[*HEAD]` when detached), `[name]`
+  a branch (a remote branch dim), `(name)` a tag. A name is cut at 20 cells.
+  The first chip is always shown, cut to the room when it must be; further
+  chips take at most half of the room after the hash; the rest is counted as
+  `+N`.
+- Both views are in topological order (no parent before its children), 300
+  commits at most. While a filter is set the rows have no graph.
 - Every row is a commit, so every commit action works on the graph.
-- The current branch by default. One key toggles all branches.
-- In the all-branches view, actions that rewrite history (reword, squash,
-  fixup, drop, move, edit, the rebase todo, amend) are refused with a notice
-  for a commit that is not in the current branch's history.
+- The current branch by default. `ctrl+g` toggles all branches: `HEAD`, every
+  local branch, every remote branch and every tag. The stash is left out. The
+  title says `5 Commits · all` for the rows it holds, and the selection is
+  kept.
+- Actions that rewrite history (reword, squash, fixup, drop, move, edit, the
+  rebase todo, amend) are refused with a notice for a commit that is not in
+  the current branch's history, and those keys are left out of the footer,
+  the help and the action menu for it. The check follows the rows on screen,
+  and git refuses such a commit as well.
+- After a move the cursor stays on the moved commit: its new hash is read from
+  git. A second move waits for the first.
 - The text graph in the main pane (`GraphLog`, the old `ctrl+g`) is removed.
 
 ### 9. The link between nodes and git
@@ -367,6 +403,7 @@ time or by author.
   else.
 - `H`, `G` and `W` are removed. `1` to `6`, `tab` and `shift+tab` move between
   panels.
+- `ctrl+g` in Commits switches between the current branch and all branches.
 - `enter` deeper, `esc` back, `+` and `_` screen mode, `/` filter, `?` help,
   `@` command log, `ctrl+d`/`ctrl+u` and `pgdn`/`pgup` scroll the main pane
   from anywhere.
@@ -482,6 +519,14 @@ To be run again on the finished diff.
   panels and the file marks describe the open worktree only.
 - A drill into a node with thousands of steps draws every step row on each
   update, as the old Agent panel did; it is slower there than elsewhere.
+- The graph covers the 300 commits that are listed. A lane whose next commit
+  lies beyond them runs to the bottom of the list.
+- In the all-branches view the checked-out commit is not always the first row.
+- Moving a commit keeps the cursor on it in a linear history. With merge
+  commits between, the cursor can land one row off, as before this design.
+- A panel title that is too long for its panel is cut with `…`; in the
+  narrowest panel that leaves about nine cells of a branch name in
+  `4 Branches › name`.
 - A click on the panel strip does nothing. From the strip, a panel is reached
   with its number key, and `esc` leaves a zoomed main pane.
 - `+` and `_` are built-in keys now. A custom command bound to one of them
@@ -519,7 +564,8 @@ To be run again on the finished diff.
 ## Left to the builder
 
 - The summary text in the title rows of the Status and Agents panels.
-- The jump key and the all-branches key, picked from the keys that are free in
-  every panel.
+- The jump key, picked from the keys that are free in every panel. (The
+  all-branches key is `ctrl+g`: it was the key of the old text graph, which
+  also showed every branch.)
 - How the Steps list keeps its scroll position while new steps arrive.
 - Where the commit-line parsing lives (`internal/agent` or `internal/tui`).

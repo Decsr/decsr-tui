@@ -10,13 +10,14 @@ import (
 // is the tag message's first line (annotated) or the commit subject.
 type Tag struct {
 	Name, Hash, Subject string
+	Ref                 string // the full ref name, as %(refname) prints it
 	Annotated           bool
 	Date                time.Time
 }
 
 // Tags lists tags, newest first.
 func (r *Repo) Tags() ([]Tag, error) {
-	const f = "%(refname:short)%00%(objecttype)%00%(*objectname)%00%(objectname)%00%(creatordate:iso-strict)%00%(contents:subject)"
+	const f = "%(refname:short)%00%(objecttype)%00%(*objectname)%00%(objectname)%00%(creatordate:iso-strict)%00%(contents:subject)%00%(refname)"
 	out, err := r.read("for-each-ref", "--sort=-creatordate", "--format="+f, "refs/tags")
 	if err != nil {
 		return nil, err
@@ -24,10 +25,10 @@ func (r *Repo) Tags() ([]Tag, error) {
 	var ts []Tag
 	for _, line := range strings.Split(out, "\n") {
 		p := strings.Split(strings.TrimRight(line, "\r"), "\x00")
-		if len(p) < 6 {
+		if len(p) < 7 {
 			continue
 		}
-		t := Tag{Name: p[0], Hash: p[3], Subject: p[5], Annotated: p[1] == "tag"}
+		t := Tag{Name: p[0], Hash: p[3], Subject: p[5], Ref: p[6], Annotated: p[1] == "tag"}
 		if t.Annotated {
 			t.Hash = p[2]
 		}

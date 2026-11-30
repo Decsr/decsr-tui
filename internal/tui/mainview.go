@@ -256,6 +256,9 @@ func (m *Model) want() want {
 	case pFiles:
 		return m.wantFile()
 	case pBranches:
+		if m.branches.drill != nil {
+			return m.wantBranchDrill()
+		}
 		switch m.branches.tab {
 		case tabTags:
 			return m.wantTag()
@@ -263,9 +266,9 @@ func (m *Model) want() want {
 			return m.wantWorktree()
 		}
 		if b, ok := m.selBranch(); ok {
-			name := b.Name
+			name, ref := b.Name, b.Ref
 			return want{ident: "branch:" + name, ver: fmt.Sprint(m.gen), title: "Log " + name, load: func() []section {
-				cs, err := m.repo.Log(name, 200)
+				cs, err := m.repo.Log(ref, 200)
 				if err != nil {
 					return []section{{text: err.Error()}}
 				}
@@ -337,33 +340,33 @@ func statSig(p string) string {
 }
 
 func (m *Model) wantCommit() want {
-	if m.commits.graph && m.commits.sub == nil {
-		return want{ident: "graph", ver: fmt.Sprint(m.gen), title: "Graph", load: func() []section {
-			ls, err := m.repo.GraphLog(300)
-			if err != nil {
-				return []section{{text: err.Error()}}
-			}
-			return []section{{text: strings.Join(ls, "\n")}}
-		}}
-	}
 	if sub := m.commits.sub; sub != nil {
-		hash := sub.hash
 		path := ""
 		if f, ok := m.selCommitFile(); ok {
 			path = f.Path
 		}
-		return want{ident: "cfile:" + hash + ":" + path, ver: fmt.Sprint(m.gen), title: "Diff " + path, load: func() []section {
-			d, err := m.repo.DiffCommit(hash, path)
-			if err != nil {
-				return []section{{text: err.Error()}}
-			}
-			return []section{{diff: true, path: path, text: d}}
-		}}
+		return m.wantCommitFile(sub.hash, path)
 	}
 	c, ok := m.selCommit()
 	if !ok {
 		return want{}
 	}
+	return m.wantCommitOf(c)
+}
+
+// wantCommitFile shows the diff of one file in a commit.
+func (m *Model) wantCommitFile(hash, path string) want {
+	return want{ident: "cfile:" + hash + ":" + path, ver: fmt.Sprint(m.gen), title: "Diff " + path, load: func() []section {
+		d, err := m.repo.DiffCommit(hash, path)
+		if err != nil {
+			return []section{{text: err.Error()}}
+		}
+		return []section{{diff: true, path: path, text: d}}
+	}}
+}
+
+// wantCommitOf shows a commit: its header and its diff.
+func (m *Model) wantCommitOf(c git.Commit) want {
 	return want{ident: "commit:" + c.Hash, ver: fmt.Sprint(m.gen), title: "Commit " + c.Short, load: func() []section { return m.commitSections(c) }}
 }
 

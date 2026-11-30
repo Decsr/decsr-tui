@@ -31,6 +31,9 @@ func (m *Model) context() string {
 	case pFiles:
 		return "files"
 	case pBranches:
+		if m.branches.drill != nil {
+			return "commits"
+		}
 		switch m.branches.tab {
 		case tabTags:
 			return "tags"
@@ -87,7 +90,11 @@ func (m *Model) tmplData() tmplData {
 	if _, path, _, ok := m.selFile(); ok {
 		d.SelectedFile = path
 	}
-	if c, ok := m.selCommit(); ok {
+	sel := m.selCommit
+	if m.focus == pBranches && m.branches.drill != nil {
+		sel = m.selDrillCommit
+	}
+	if c, ok := sel(); ok {
 		d.SelectedCommit = c.Hash
 	}
 	switch m.branches.tab {
