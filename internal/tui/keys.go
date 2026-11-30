@@ -101,7 +101,7 @@ func (m *Model) bindings() []binding {
 		case tabTags:
 			return []binding{{"n", "new tag"}, {"d", "delete"}, {"P", "push tag"}, {" ", "checkout"}, tabs, {"]", "next tab"}, {"enter", "commits"}}
 		case tabWorktrees:
-			return []binding{{"n", "add"}, {"d", "remove"}, {" ", "switch to"}, {"p", "prune"}, tabs, {"]", "next tab"}}
+			return []binding{{"n", "add"}, {"d", "remove"}, {" ", "switch to"}, {"p", "prune"}, tabs, {"]", "next tab"}, {"enter", "details"}}
 		}
 		return []binding{{" ", "checkout"}, {"n", "new branch"}, {"d", "delete"}, {"R", "rename"}, {"M", "merge into current"},
 			{"r", "rebase onto"}, {"u", "set upstream"}, tabs, {"]", "next tab"}, {"enter", "commits"}}
@@ -128,7 +128,7 @@ func (m *Model) bindings() []binding {
 		}
 		return bs
 	case pStash:
-		return []binding{{" ", "apply"}, {"g", "pop"}, {"d", "drop"}}
+		return []binding{{" ", "apply"}, {"g", "pop"}, {"d", "drop"}, {"enter", "scroll diff"}}
 	case pAgent:
 		_, other := m.sessionHome(m.homeSid())
 		if m.agents.drill != nil {

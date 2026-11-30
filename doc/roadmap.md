@@ -1,6 +1,6 @@
 # Roadmap
 
-What may come after 0.4.0. Nothing here is a promise or has a date. decsr-tui
+What may come after 0.5.0. Nothing here is a promise or has a date. decsr-tui
 stays a read-only watcher next to a git client: it will not start or drive an
 agent.
 
@@ -14,6 +14,10 @@ agent.
 - **Built-in prices.** Today a cost shows only for a model priced under
   `pricing:` in the config. Ship a default price list that the config can
   override.
+- **One pass for several directories.** List the sessions of several
+  directories in one pass. Today every worktree costs one pass of each watcher.
+- **Sessions started in a subdirectory.** List sessions that were started in a
+  subdirectory of the repository.
 
 ## Git
 
@@ -22,11 +26,18 @@ agent.
   panel.
 - **A command palette.** Search every action and custom command by name instead
   of remembering its key.
+- **Diffing mode.** Compare any two commits or branches.
+- **Search in the main pane.** Find text in a diff or a log.
+- **Range select.** Select several rows and act on them together.
+- **Copy to clipboard.** Copy a hash, a path or a diff.
+- **The reflog as a list.** Browse it and act on its entries.
+- **Custom patches.** Build a patch from parts of several commits.
 
-## Watch
+## Known rough edges
 
-- **Mouse support in Watch.** Click a node or card to select it and use the wheel
-  to scroll. The mouse works in the Git screen only today.
+- File, branch, tag and stash names are drawn as git gives them, without
+  removing control characters.
+- A session started in a subdirectory of the repository is not listed.
 
 ## Packaging
 

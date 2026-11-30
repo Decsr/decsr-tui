@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-11-30
+
+### Added
+- One workspace screen: six side panels (Status, Agents, Files, Branches,
+  Commits, Stash) and one main pane.
+- A layout that follows the terminal size, with the screen modes `+` and `_`,
+  and a message when the terminal is under 30 x 8.
+- Status panel with a dashboard in the main pane.
+- Agents panel: every session of every worktree, with its nodes. Follow keeps
+  the newest running node selected. `enter` opens the steps and the files of a
+  node, and `w` switches to the worktree of a session.
+- Commit graph on the rows of Commits, with branch and tag names on their
+  commit.
+- In Branches, `enter` on a branch or tag lists its commits.
+- Marks on the files and commits that an agent step made, and `Y` to jump
+  between a step and its file or commit.
+- The mouse works on every panel.
+- `enter` on a stash, and on a worktree, shows it in the main pane.
+
+### Changed
+- The program starts on Status, or on Agents when a session is live.
+  `--session` opens that session in Agents and pins follow to it.
+- Panels are numbered `1` to `6`.
+- `ctrl+g` switches the Commits list to all branches. It used to show a text
+  graph in the main pane.
+- Keys that rewrite history are refused for a commit outside the current branch.
+- The header and the footer drop whole items when the terminal is narrow.
+- The command log box is drawn side by side on a terminal of 46 rows or more
+  (it was shown from 33 rows). The status line still shows the last command.
+
+### Removed
+- The Home, Git and Watch screens, and the keys `H`, `G` (as a screen key) and
+  `W`. With them went `v` (the live pane), `n`/`p` (changed files), `[`/`]`
+  (steps of a node) and `←`/`→` (parent and child node) in Watch, and `w`/`g`
+  on Home.
+- The node graph, the node cards and the detail overlay of Watch.
+- The Activity and Changes tabs of the old Agent panel, and its keys `c`
+  (Activity or Changes) and `G` (newest).
+- The text graph in the main pane.
+
+### Fixed
+- Escape sequences in session text and in commit rows no longer reach the
+  terminal.
+
 ## [0.4.0] - 2026-11-26
 
 First public release.

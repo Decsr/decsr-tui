@@ -1,6 +1,6 @@
 # One workspace: a lazygit-style screen for git and agents
 
-Date: 2026-11-30. Status: design agreed, not built. Target release: 0.5.0.
+Date: 2026-11-30. Status: built in seven phases, as version 0.5.0.
 
 Supersedes [2026-11-26-lazygit-layout-design.md](2026-11-26-lazygit-layout-design.md).
 That draft kept three screens; this design has one. Its scaling rules are
@@ -435,6 +435,9 @@ time or by author.
 - `ctrl+g` in Commits switches between the current branch and all branches.
 - `Y` follows a mark to its agent step, and goes from a step to its file or
   commit (section 9).
+- `enter` on a row that has nothing to open (a stash, a worktree, a file of a
+  commit) gives the focus to the main pane, so that it can be read in a
+  terminal that shows one window at a time.
 - `enter` deeper, `esc` back, `+` and `_` screen mode, `/` filter, `?` help,
   `@` command log, `ctrl+d`/`ctrl+u` and `pgdn`/`pgup` scroll the main pane
   from anywhere.
@@ -534,7 +537,10 @@ commits after each phase.
 | 7 Visible and documented | Pass: no automatic action; the README, `doc/tui.md` and the Known state section are updated |
 | Tests | Guard: every new test uses fake sources and temporary repos |
 
-To be run again on the finished diff.
+The check was run again on the whole change since 0.4.0, and every item
+passes. The change starts no process other than `git`, opens no network
+connection, reads no credential file and adds no timer. The new git commands
+are read-only (`log`, `cat-file`, `merge-base`).
 
 ## Known limits
 

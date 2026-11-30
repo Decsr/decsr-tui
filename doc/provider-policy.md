@@ -47,20 +47,32 @@ Re-read these when a check is unclear or a rule may have changed:
 
 decsr-tui is a git TUI that watches agent sessions. It starts no agent CLI,
 calls no provider API and sends nothing over the network except what git itself
-does when the user presses fetch, pull or push.
+does when the user presses fetch, pull or push, pushes a tag, deletes a tag
+on the remote or deletes a remote branch. Each of these runs on a key press of
+the user.
 
 - Session watcher: pass. It only reads the session files the agent CLIs write
   for themselves (claude `~/.claude/projects`, codex `~/.codex/sessions`,
   opencode `storage/` JSON and `opencode.db`, the SQLite file opened
-  read-only with `query_only`), and starts nothing. Reading files of the user's
-  own account on the user's own machine is ordinary individual use.
+  read-only with `query_only`), and starts nothing. The sessions of every
+  worktree of the repository are listed (the open one about every 4 s, the
+  others about every 20 s), and only live, unfolded or selected sessions are
+  polled. Reading files of the user's own account on the user's own machine is
+  ordinary individual use.
+- Links between steps and git: pass. Marks and jumps use what the session files
+  already record, local read-only git commands (`git log`, `git cat-file`,
+  `git merge-base`) and the changed files of the working tree themselves.
+  Nothing is sent anywhere, and no agent is started or messaged.
 - Login tokens: pass. The watcher never opens `~/.claude/.credentials.json`,
   codex `auth.json`, opencode `auth.json`, keychain entries or OAuth tokens, and
   calls no account or usage endpoint. Model names, token counts and times shown
   in the header and the live view come from the session files only.
 - Limits and automation: pass. Nothing schedules, retries or waits for an agent
-  run. The only timers are local polls of git (about 2 s) and of the session
-  files (500 ms) while the TUI is open.
+  run. The only polls are three local ones while the TUI is open: git
+  (about 2 s), the session list (about 4 s for the open worktree, about 20 s
+  for the others) and the open sessions (500 ms). Besides these there is a
+  redraw tick (about 10 per second) while a watched session runs, and the
+  spinner of a running network command. They only redraw the screen.
 - Custom commands (`customCommands` in the config): user-written shell commands
   run by a key press the user configured. decsr-tui never adds one for an
   agent, and a command that starts an agent is the user's own action.
