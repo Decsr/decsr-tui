@@ -35,6 +35,7 @@ type agentDrill struct {
 type agentsPanel struct {
 	list   list        // the cursor of the tree
 	follow bool        // keep the newest running node selected
+	pin    string      // the session follow is limited to; "" for every live session
 	drill  *agentDrill // the node the panel is drilled into, nil at the tree
 }
 
@@ -259,6 +260,7 @@ func (m *Model) nodeItem(rows []agentRow, i, w int) item {
 // toggleFollow switches follow and says so.
 func (m *Model) toggleFollow() {
 	m.agents.follow = !m.agents.follow
+	m.agents.pin = ""
 	if m.agents.follow {
 		m.say(ui.ResultInfo, "follow on: the newest running node stays selected")
 		m.followAgents()
@@ -408,7 +410,8 @@ func (m *Model) syncAgents() tea.Cmd {
 }
 
 // followAgents selects, with follow on, the newest running node of the live
-// sessions whose snapshot is loaded, and unfolds its session. Of nodes that
+// sessions whose snapshot is loaded (only the pinned session while a pin is
+// set), and unfolds its session. Of nodes that
 // started at the same time the later one in row order wins. While a drill is
 // open it only puts the Steps cursor on the newest step of the drilled node.
 func (m *Model) followAgents() {
@@ -426,7 +429,7 @@ func (m *Model) followAgents() {
 	found := false
 	for _, s := range m.store.sessions {
 		t := m.store.tracked[s.ID]
-		if t == nil || !t.loaded {
+		if t == nil || !t.loaded || (m.agents.pin != "" && s.ID != m.agents.pin) {
 			continue
 		}
 		if cur, _ := m.store.session(s.ID); !cur.Live {
@@ -448,10 +451,10 @@ func (m *Model) followAgents() {
 	}
 }
 
-// openAgents shows session s on the Git screen: Agents focused, s unfolded and
-// selected. Follow starts when s is live.
+// openAgents shows session s: Agents focused, s unfolded and selected. Follow
+// starts when s is live, limited to s.
 func (m *Model) openAgents(s agent.Session) tea.Cmd {
-	m.screen = scGit
+	m.agents.pin = s.ID
 	m.focus, m.mainFocus = pAgent, false
 	m.agents.drill = nil
 	m.store.unfolded[s.ID] = true

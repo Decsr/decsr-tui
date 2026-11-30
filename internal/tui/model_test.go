@@ -107,6 +107,12 @@ func drain(m *Model, cmd tea.Cmd) {
 	}
 }
 
+// pk is the key that jumps to panel p.
+func pk(p panelID) string { return string(rune('1' + int(p))) }
+
+// pn is the title of panel p as a panel title shows it: its number and name.
+func pn(p panelID) string { return fmt.Sprintf("%d %s", int(p)+1, panelNames[p]) }
+
 func press(m *Model, keys ...string) {
 	for _, k := range keys {
 		pump(m, keyMsgFromString(k))
@@ -122,7 +128,18 @@ func newTestModel(t *testing.T, src *fakeSource) *Model {
 	return newTestModelOpts(t, src, Options{})
 }
 
+// newTestModelOpts is newStartupModel with the focus put on Files, where the
+// git tests expect it.
 func newTestModelOpts(t *testing.T, src *fakeSource, opts Options) *Model {
+	t.Helper()
+	m := newStartupModel(t, src, opts)
+	m.focus, m.mainFocus = pFiles, false
+	return m
+}
+
+// newStartupModel is a model over a fresh repository with its startup commands
+// done; the focus is left where the startup rule put it.
+func newStartupModel(t *testing.T, src *fakeSource, opts Options) *Model {
 	t.Helper()
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
@@ -140,9 +157,7 @@ func newTestModelOpts(t *testing.T, src *fakeSource, opts Options) *Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts.Session == "" {
-		m.screen = scGit // the git tests drive the Git screen; Home and Watch have their own tests
-	}
+	m.cfg.Refresh.AgentMillis = 1
 	pump(m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	drain(m, m.startup())
 	return m
@@ -166,7 +181,7 @@ func TestSpaceStagesFile(t *testing.T) {
 	if f, ok := fileByPath(m, "a.txt"); !ok || f.unstaged != 'M' {
 		t.Fatalf("a.txt not listed as modified: %+v", m.files.files)
 	}
-	press(m, "1", " ")
+	press(m, pk(pFiles), " ")
 	if f, _ := fileByPath(m, "a.txt"); f.staged != 'M' || f.unstaged != ' ' {
 		t.Fatalf("not staged: %+v", f)
 	}
@@ -181,7 +196,7 @@ func TestStagingViewStagesOneLine(t *testing.T) {
 	text := strings.Replace(lines(10), "line3\n", "LINE3\n", 1)
 	text = strings.Replace(text, "line6\n", "LINE6\n", 1)
 	writeFile(t, m.repo.Dir, "a.txt", text)
-	press(m, "R", "1", "enter")
+	press(m, "R", pk(pFiles), "enter")
 	s := m.main.stg
 	if s == nil || s.dv == nil || len(s.dv.rows) == 0 {
 		t.Fatalf("staging view not open: %+v", s)
@@ -207,7 +222,7 @@ func TestStagingViewStagesOneLine(t *testing.T) {
 func TestCommit(t *testing.T) {
 	m := newTestModel(t, nil)
 	writeFile(t, m.repo.Dir, "b.txt", "hello\n")
-	press(m, "R", "1")
+	press(m, "R", pk(pFiles))
 	for m.files.list.key != "b.txt" {
 		press(m, "j")
 	}
@@ -230,7 +245,7 @@ func TestCommit(t *testing.T) {
 
 func TestBranchCreateAndCheckout(t *testing.T) {
 	m := newTestModel(t, nil)
-	press(m, "2", "n")
+	press(m, pk(pBranches), "n")
 	typeText(m, "feature")
 	press(m, "enter")
 	if m.head.Branch != "feature" {
@@ -247,13 +262,13 @@ func TestBranchCreateAndCheckout(t *testing.T) {
 func TestStashPushAndPop(t *testing.T) {
 	m := newTestModel(t, nil)
 	writeFile(t, m.repo.Dir, "a.txt", "changed\n")
-	press(m, "R", "1", "s")
+	press(m, "R", pk(pFiles), "s")
 	typeText(m, "wip")
 	press(m, "enter")
 	if len(m.stashes.stashes) != 1 || len(m.files.files) != 0 {
 		t.Fatalf("stashes=%d files=%d", len(m.stashes.stashes), len(m.files.files))
 	}
-	press(m, "4", "g")
+	press(m, pk(pStash), "g")
 	if len(m.stashes.stashes) != 0 || len(m.files.files) != 1 {
 		t.Fatalf("after pop: stashes=%d files=%d", len(m.stashes.stashes), len(m.files.files))
 	}
@@ -264,7 +279,7 @@ func TestStatusPollKeepsSelection(t *testing.T) {
 	writeFile(t, m.repo.Dir, "a.txt", "x\n")
 	writeFile(t, m.repo.Dir, "b.txt", "y\n")
 	writeFile(t, m.repo.Dir, "c.txt", "z\n")
-	press(m, "R", "1", "j", "j")
+	press(m, "R", pk(pFiles), "j", "j")
 	if m.files.list.key != "c.txt" {
 		t.Fatalf("key %q", m.files.list.key)
 	}
@@ -279,7 +294,7 @@ func TestFilterAndTreeToggle(t *testing.T) {
 	m := newTestModel(t, nil)
 	writeFile(t, m.repo.Dir, "d/x.go", "x\n")
 	writeFile(t, m.repo.Dir, "d/y.go", "y\n")
-	press(m, "R", "1")
+	press(m, "R", pk(pFiles))
 	if n := len(m.items(pFiles, 40)); n != 3 { // d/, x.go, y.go
 		t.Fatalf("tree rows %d", n)
 	}
@@ -316,7 +331,7 @@ func TestAgentEmptyAndHeader(t *testing.T) {
 	m := newTestModel(t, nil)
 	if !strings.Contains(m.View(), "no claude sessions for this repo yet") {
 		// the agent panel is collapsed when unfocused: focus it
-		press(m, "5")
+		press(m, pk(pAgent))
 		if !strings.Contains(m.View(), "no claude sessions for this repo yet") {
 			t.Fatal("missing empty text")
 		}
@@ -326,7 +341,7 @@ func TestAgentEmptyAndHeader(t *testing.T) {
 	}
 	m2 := newTestModel(t, fakeAgent())
 	pump(m2, agentTickMsg{})
-	press(m2, "5")
+	press(m2, pk(pAgent))
 	h := ansi.Strip(strings.Split(m2.View(), "\n")[0])
 	if !strings.Contains(h, "claude") || !strings.Contains(h, runnerGlyph("claude", iconsUnicode)) || !strings.Contains(h, "Explore") {
 		t.Fatalf("header lacks the live runner chip: %q", h)
@@ -341,13 +356,13 @@ func TestViewFitsAllSizes(t *testing.T) {
 	writeFile(t, m.repo.Dir, "dir/n.go", "package x\n")
 	press(m, "R")
 	pump(m, agentTickMsg{})
-	press(m, "5")
+	press(m, pk(pAgent))
 	modes := []struct {
 		name string
 		do   func()
 	}{
 		{"agent", func() {}},
-		{"files", func() { press(m, "1") }},
+		{"files", func() { press(m, pk(pFiles)) }},
 		{"help", func() { press(m, "?") }},
 		{"menu", func() { press(m, "esc", "x") }},
 		{"commit", func() { press(m, "esc", "c") }},
@@ -410,7 +425,7 @@ func TestRewordViaPopup(t *testing.T) {
 	m := newTestModel(t, nil)
 	commitFile(t, m, "b.txt", "b\n", "two")
 	commitFile(t, m, "c.txt", "c\n", "three")
-	press(m, "3")
+	press(m, pk(pCommits))
 	selectCommit(t, m, "two")
 	press(m, "r")
 	if m.popup == nil || m.popup.kind != pkCommit || m.popup.ta.Value() != "two" {
@@ -432,7 +447,7 @@ func TestSquashAndFixup(t *testing.T) {
 	commitFile(t, m, "b.txt", "b\n", "two")
 	commitFile(t, m, "c.txt", "c\n", "three")
 	commitFile(t, m, "d.txt", "d\n", "four")
-	press(m, "3")
+	press(m, pk(pCommits))
 	selectCommit(t, m, "three")
 	press(m, "s")
 	if m.popup == nil || m.popup.kind != pkConfirm {
@@ -452,7 +467,7 @@ func TestDropMoveAndRevert(t *testing.T) {
 	m := newTestModel(t, nil)
 	commitFile(t, m, "b.txt", "b\n", "two")
 	commitFile(t, m, "c.txt", "c\n", "three")
-	press(m, "3")
+	press(m, pk(pCommits))
 	selectCommit(t, m, "three")
 	press(m, "ctrl+j")
 	wantSubjects(t, m.repo.Dir, "two", "three", "init")
@@ -477,7 +492,7 @@ func TestCherryPickClipboard(t *testing.T) {
 	gitIn(t, m.repo.Dir, "branch", "other")
 	commitFile(t, m, "b.txt", "b\n", "two")
 	commitFile(t, m, "c.txt", "c\n", "three")
-	press(m, "3")
+	press(m, pk(pCommits))
 	selectCommit(t, m, "three")
 	press(m, "C")
 	selectCommit(t, m, "two")
@@ -510,7 +525,7 @@ func TestRebaseTodoEditor(t *testing.T) {
 	commitFile(t, m, "b.txt", "b\n", "A")
 	commitFile(t, m, "c.txt", "c\n", "B")
 	commitFile(t, m, "d.txt", "d\n", "C")
-	press(m, "3")
+	press(m, pk(pCommits))
 	selectCommit(t, m, "A")
 	press(m, "i")
 	if m.todo == nil || len(m.todo.rows) != 3 || m.todo.rows[0].Subject != "C" {
@@ -533,7 +548,7 @@ func TestRebaseTodoReword(t *testing.T) {
 	m := newTestModel(t, nil)
 	commitFile(t, m, "b.txt", "b\n", "A")
 	commitFile(t, m, "c.txt", "c\n", "B")
-	press(m, "3")
+	press(m, pk(pCommits))
 	selectCommit(t, m, "A")
 	press(m, "i", "j", "r", "enter") // reword A, the lower row
 	if m.popup == nil || m.popup.kind != pkCommit {
@@ -551,7 +566,7 @@ func TestEditAndRebasingState(t *testing.T) {
 	m := newTestModel(t, nil)
 	commitFile(t, m, "b.txt", "b\n", "A")
 	commitFile(t, m, "c.txt", "c\n", "B")
-	press(m, "3")
+	press(m, pk(pCommits))
 	selectCommit(t, m, "A")
 	press(m, "e")
 	if m.state == 0 {
@@ -569,7 +584,7 @@ func TestEditAndRebasingState(t *testing.T) {
 
 func TestTagCreateAndDelete(t *testing.T) {
 	m := newTestModel(t, nil)
-	press(m, "2", "]", "]")
+	press(m, pk(pBranches), "]", "]")
 	if m.branches.tab != tabTags {
 		t.Fatalf("tab %d", m.branches.tab)
 	}
@@ -614,7 +629,7 @@ func TestWorktreeAddAndSwitch(t *testing.T) {
 	m := newTestModel(t, nil)
 	main := m.repo.Dir
 	wt := filepath.Join(t.TempDir(), "wt")
-	press(m, "2", "]", "]", "]")
+	press(m, pk(pBranches), "]", "]", "]")
 	if m.branches.tab != tabWorktrees {
 		t.Fatalf("tab %d", m.branches.tab)
 	}
@@ -666,7 +681,7 @@ func TestDiscardUnstagedMenu(t *testing.T) {
 	writeFile(t, m.repo.Dir, "a.txt", "staged\n")
 	gitIn(t, m.repo.Dir, "add", "a.txt")
 	writeFile(t, m.repo.Dir, "a.txt", "staged\nmore\n")
-	press(m, "R", "1", "d")
+	press(m, "R", pk(pFiles), "d")
 	if m.popup == nil || m.popup.kind != pkMenu || len(m.popup.items) != 2 {
 		t.Fatal("discard menu missing")
 	}
@@ -690,7 +705,7 @@ func TestDeleteRemoteBranchConfirm(t *testing.T) {
 	gitIn(t, m.repo.Dir, "remote", "add", "origin", remote)
 	gitIn(t, m.repo.Dir, "push", "-q", "origin", "main:feat")
 	gitIn(t, m.repo.Dir, "fetch", "-q", "origin")
-	press(m, "R", "2", "]")
+	press(m, "R", pk(pBranches), "]")
 	m.branches.list.key = "origin/feat"
 	m.syncLists()
 	press(m, "d")
@@ -750,7 +765,7 @@ func TestCustomCommand(t *testing.T) {
 	if !found {
 		t.Fatal("x menu lacks the custom command")
 	}
-	press(m, "esc", "3")
+	press(m, "esc", pk(pCommits))
 	if _, ok := m.customFor("X"); ok {
 		t.Fatal("files command should not apply in Commits")
 	}
@@ -763,7 +778,7 @@ func TestSpinnerOnlyWhileRunning(t *testing.T) {
 	src := fakeAgent()
 	m := newTestModel(t, src)
 	pump(m, agentTickMsg{})
-	press(m, "5")
+	press(m, pk(pAgent))
 	if !m.spinning {
 		t.Fatal("spinner should run while an activity is running")
 	}
@@ -784,7 +799,7 @@ func TestSpinnerOnlyWhileRunning(t *testing.T) {
 func TestHeaderAndStatusFit(t *testing.T) {
 	m := newTestModel(t, fakeAgent())
 	pump(m, agentTickMsg{})
-	press(m, "5")
+	press(m, pk(pAgent))
 	for _, w := range []int{12, 20, 30, 40, 60, 120} {
 		pump(m, tea.WindowSizeMsg{Width: w, Height: 30})
 		for name, l := range map[string]string{"header": m.headerLine(), "status": m.statusLine(), "hints": m.hints(w)} {
@@ -815,14 +830,14 @@ func TestViewFitsNewPanels(t *testing.T) {
 		}
 	}
 	for i, tab := range tabNames {
-		press(m, "esc", "2")
+		press(m, "esc", pk(pBranches))
 		m.branches.setTab(i)
 		check("tab " + tab)
 		press(m, "n")
 		check("tab " + tab + " prompt")
 		press(m, "esc")
 	}
-	press(m, "3")
+	press(m, pk(pCommits))
 	check("commits")
 	press(m, "C")
 	check("clipboard")

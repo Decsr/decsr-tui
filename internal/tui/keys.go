@@ -44,7 +44,7 @@ func showKey(k string) string {
 }
 
 var globalBindings = []binding{
-	{"tab", "next panel"}, {"1", "jump to panel 1-5"}, {"f", "fetch (not in Commits/Agents)"}, {"p", "pull"}, {"P", "push"},
+	{"tab", "next panel"}, {"1", "jump to panel 1-6"}, {"f", "fetch (not in Commits/Agents)"}, {"p", "pull"}, {"P", "push"},
 	{"z", "undo (reflog)"}, {"Z", "redo"},
 	{"R", "refresh"}, {"/", "filter"}, {"x", "action menu"}, {"?", "help"}, {"@", "toggle command log"},
 	{"+", "next screen mode"}, {"_", "previous screen mode"},
@@ -130,16 +130,8 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		m.quit = true
 		return nil
 	case "ctrl+d", "ctrl+u", "pgdown", "pgup":
-		if m.screen == scGit {
-			m.scrollMain(k)
-			return nil
-		}
-	}
-	if m.screen != scGit {
-		if cmd, ok := m.screenKey(k); ok {
-			return cmd
-		}
-		return m.homeKey(k)
+		m.scrollMain(k)
+		return nil
 	}
 	// a custom command on the key keeps its precedence on a focused panel
 	_, custom := m.customFor(k)
@@ -165,11 +157,8 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 	if cc, ok := m.customFor(k); ok {
 		return m.runCustom(cc)
 	}
-	if cmd, ok := m.screenKey(k); ok {
-		return cmd
-	}
 	switch k {
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4", "5", "6":
 		m.focus = panelID(k[0] - '1')
 		return nil
 	case "tab", "l", "right":
@@ -182,9 +171,14 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		m.helpPopup()
 		return nil
 	case "x":
-		m.actionMenu()
+		if m.focus != pStatus || len(m.customHere()) > 0 {
+			m.actionMenu()
+		}
 		return nil
 	case "/":
+		if m.focus == pStatus {
+			return nil
+		}
 		return m.filterPrompt()
 	case "@":
 		m.showLog = !m.showLog
@@ -198,6 +192,12 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 
 func (m *Model) panelKey(k string) (tea.Cmd, bool) {
 	switch m.focus {
+	case pStatus: // not a list: the cursor keys do nothing
+		switch k {
+		case "j", "k", "up", "down", "home", "end", "enter", " ":
+			return nil, true
+		}
+		return nil, false
 	case pFiles:
 		return m.filesKey(k)
 	case pBranches:

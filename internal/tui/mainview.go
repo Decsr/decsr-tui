@@ -38,6 +38,7 @@ const (
 	mkSections mainKind = iota // sections, scrolled by the pane
 	mkNode                     // the live view of the selected node
 	mkSession                  // the selected session, not loaded yet
+	mkStatus                   // the dashboard of the Status panel
 )
 
 type mainView struct {
@@ -250,6 +251,8 @@ func (m *Model) syncMain() tea.Cmd {
 
 func (m *Model) want() want {
 	switch m.focus {
+	case pStatus:
+		return want{ident: "status", title: "Status", kind: mkStatus}
 	case pFiles:
 		return m.wantFile()
 	case pBranches:
@@ -446,6 +449,8 @@ func (m *Model) mainLines(w, h int) (lines []string, scrolls bool) {
 		return m.todoLines(w, h), false
 	}
 	switch m.main.kind {
+	case mkStatus:
+		return m.statusBody(w, h), false
 	case mkNode:
 		if r, ok := m.agentSel(); ok {
 			if t := m.store.tracked[r.sid]; t != nil && t.loaded {

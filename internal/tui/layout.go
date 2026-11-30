@@ -53,12 +53,21 @@ const (
 	logFocusMin        = 16 // the command log shows only while the focused panel keeps this
 )
 
+// panelKind is how a side panel takes its height.
+type panelKind int
+
+const (
+	kindRegular panelKind = iota // openMin rows when open without focus
+	kindSmall                    // smallH rows unless it has focus
+	kindFixed                    // smallH rows whenever it is open
+)
+
 // layoutIn is everything computeLayout reads.
 type layoutIn struct {
-	w, h      int     // terminal size in cells
-	small     []bool  // one per side panel, in panel order: smallH rows unless focused
-	focus     panelID // the focused side panel; it owns the main pane while that has focus
-	mainFocus bool    // the main pane has focus (scroll mode, staging view, rebase todo)
+	w, h      int         // terminal size in cells
+	kinds     []panelKind // one per side panel, in panel order
+	focus     panelID     // the focused side panel; it owns the main pane while that has focus
+	mainFocus bool        // the main pane has focus (scroll mode, staging view, rebase todo)
 	mode      screenMode
 	wantLog   bool // the command log is switched on
 }
@@ -94,7 +103,15 @@ func computeLayout(in layoutIn) layoutOut {
 		out.main = rect{0, 1, W, bh - 1}
 		return out
 	}
-	n := len(in.small)
+	n := len(in.kinds)
+	// a focused fixed panel has nothing to show beside its row: where the
+	// panels would be alone, the main pane takes the body as in main focus
+	if f := int(in.focus); !in.mainFocus && f >= 0 && f < n && in.kinds[f] == kindFixed &&
+		(out.arr == arrSingle || in.mode == modeFull) {
+		out.strip = rect{0, 0, W, 1}
+		out.main = rect{0, 1, W, bh - 1}
+		return out
+	}
 	sec := rect{0, 0, W, bh}
 	logOK := false
 	shareOK := true
@@ -123,10 +140,19 @@ func computeLayout(in layoutIn) layoutOut {
 	}
 
 	base := func(i int) int {
-		if in.small[i] {
-			return smallH
+		if in.kinds[i] == kindRegular {
+			return openMin
 		}
-		return openMin
+		return smallH
+	}
+	grow := focus
+	if in.kinds[focus] == kindFixed {
+		for i, k := range in.kinds {
+			if k == kindRegular {
+				grow = i
+				break
+			}
+		}
 	}
 	need := focusMin - openMin
 	for i := 0; i < n; i++ {
@@ -142,39 +168,43 @@ func computeLayout(in layoutIn) layoutOut {
 	switch {
 	case shareOK && rem >= need:
 		out.side = sideShared
-		smallOthers, regularOthers := 0, 0
+		s, r := 0, 0
 		for i := 0; i < n; i++ {
-			if i == focus {
+			if i == grow {
 				continue
 			}
-			if in.small[i] {
-				smallOthers++
+			if in.kinds[i] == kindRegular {
+				r++
 			} else {
-				regularOthers++
+				s++
 			}
 		}
 		u := openMin
-		if regularOthers > 0 {
-			u = max(openMin, (rem/2-smallH*smallOthers)/regularOthers)
+		if r > 0 {
+			u = max(openMin, (rem/2-smallH*s)/r)
 		}
 		left := rem
 		for i := 0; i < n; i++ {
-			if i == focus {
+			if i == grow {
 				continue
 			}
-			heights[i] = u
-			if in.small[i] {
-				heights[i] = smallH
+			heights[i] = smallH
+			if in.kinds[i] == kindRegular {
+				heights[i] = u
 			}
 			left -= heights[i]
 		}
-		heights[focus] = left
+		heights[grow] = left
 	case rem >= n-1+collapsedFocusMin:
 		out.side = sideCollapsed
 		for i := range heights {
 			heights[i] = 1
 		}
 		heights[focus] = rem - (n - 1)
+		if in.kinds[focus] == kindFixed {
+			heights[focus] = smallH
+			heights[grow] = rem - smallH - (n - 2)
+		}
 	default:
 		out.side = sideStrip
 		out.strip = rect{sec.x, sec.y, sec.w, 1}

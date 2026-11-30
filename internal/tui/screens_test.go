@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
@@ -15,14 +13,6 @@ import (
 )
 
 func plain(m *Model) string { return ansi.Strip(m.View()) }
-
-func homeModel(t *testing.T, src *fakeSource) *Model {
-	t.Helper()
-	m := newTestModel(t, src)
-	m.screen = scHome
-	pump(m, agentTickMsg{})
-	return m
-}
 
 func TestStallText(t *testing.T) {
 	now := time.Now()
@@ -58,61 +48,21 @@ func TestCtxLabelAndMeter(t *testing.T) {
 	}
 }
 
-func TestHomeOpensAgents(t *testing.T) {
-	m := homeModel(t, twoSessions())
-	if m.screen != scHome {
-		t.Fatal("not on Home")
-	}
-	v := plain(m)
-	for _, want := range []string{"SESSIONS", "REPO", "MENU", "Fix login", "Add tests", "main", "git + live agent watcher"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("Home lacks %q", want)
-		}
-	}
-	if strings.Contains(strings.Split(v, "\n")[0], "Watch") {
-		t.Errorf("the header still names Watch: %q", strings.Split(v, "\n")[0])
-	}
-	press(m, "down", "enter")
-	checkOpenedOld(t, m)
-	press(m, "H")
-	if m.screen != scHome {
-		t.Fatal("H should go Home")
-	}
-	press(m, "tab", "down", "enter") // the menu: Git
-	if m.screen != scGit {
-		t.Fatalf("menu Git: screen %d", m.screen)
-	}
-	press(m, "H", "W")
-	if m.screen != scHome {
-		t.Fatalf("W is not a screen key: screen %d", m.screen)
-	}
-}
-
 // checkOpenedOld fails unless the model shows old1 in Agents, unfolded, with follow off.
 func checkOpenedOld(t *testing.T, m *Model) {
 	t.Helper()
 	r, ok := m.agentSel()
-	if m.screen != scGit || m.focus != pAgent || !ok || r.key != "old1" || !m.store.unfolded["old1"] || m.agents.follow {
-		t.Fatalf("old1 not open in Agents: screen %d focus %d row %q unfolded %v follow %v",
-			m.screen, m.focus, r.key, m.store.unfolded["old1"], m.agents.follow)
+	if m.focus != pAgent || !ok || r.key != "old1" || !m.store.unfolded["old1"] || m.agents.follow {
+		t.Fatalf("old1 not open in Agents: focus %d row %q unfolded %v follow %v",
+			m.focus, r.key, m.store.unfolded["old1"], m.agents.follow)
 	}
 }
 
 func TestSessionFlagOpensAgents(t *testing.T) {
-	m := newTestModelOpts(t, twoSessions(), Options{Session: "old"})
-	if m.screen != scGit {
-		t.Fatalf("--session should start on Git, got %d", m.screen)
-	}
+	m := newStartupModel(t, twoSessions(), Options{Session: "old"})
 	checkOpenedOld(t, m)
 	if m.opts.Session != "" {
 		t.Fatal("--session should open once")
-	}
-	if m2 := newTestModelOpts(t, fakeAgent(), Options{}); m2.screen != scGit {
-		t.Fatal("test helper should start on Git")
-	}
-	m3, _ := New(m.repo.Dir, fakeAgent(), Options{})
-	if m3.screen != scHome {
-		t.Fatal("default start screen is Home")
 	}
 }
 
@@ -163,22 +113,10 @@ func TestScreensFitBothThemes(t *testing.T) {
 			m.cfg.Pricing = map[string]config.ModelPrice{"claude-*": {InputPerMTok: 3, OutputPerMTok: 15}}
 			press(m, "R")
 			pump(m, agentTickMsg{})
-			for _, scr := range []string{"H", "G"} {
-				press(m, scr)
-				checkFits(t, m, "screen "+scr)
-				press(m, "?")
-				checkFits(t, m, "help "+scr)
-				press(m, "esc")
-			}
-			press(m, "H", "x")
-			for _, sz := range viewSizes {
-				pump(m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
-				for _, l := range strings.Split(m.View(), "\n") {
-					if lipgloss.Width(l) > sz[0] {
-						t.Fatalf("home %v: line too wide", sz)
-					}
-				}
-			}
+			checkFits(t, m, "screen")
+			press(m, "?")
+			checkFits(t, m, "help")
+			press(m, "esc")
 		})
 	}
 }

@@ -190,6 +190,11 @@ collapsed flag per side panel. It replaces `layout()` in
 - Full: the focused window fills the body. A focused panel keeps the other
   panels as one-line title rows; a focused main pane has the strip above it.
 
+Status is one row, so where only one window shows (the single arrangement and
+full mode) a focused Status shows its dashboard in the main pane with the
+strip above it. Elsewhere, while Status has focus, Agents takes the free rows
+of the side column.
+
 The mode is kept while the program runs.
 
 **Depth** is the same in every arrangement: `enter` goes one level deeper
@@ -213,7 +218,8 @@ The mode is kept while the program runs.
 ### 4. Status panel
 
 One row: `repo → branch ↑n ↓n`, plus the state (`REBASING`, ...) when there is
-one.
+one. In a narrow column the state is kept, ahead and behind go first, and a
+long branch is cut with `…`. The panel is not a list: it has no cursor.
 
 Main pane while focused, display only, drawn on the terminal's own background:
 
@@ -221,8 +227,12 @@ Main pane while focused, display only, drawn on the terminal's own background:
   62 x 24; the one-line wordmark below that; no logo when it does not fit.
 - The repo summary: branch, ahead and behind, staged, unstaged and untracked
   counts, state.
-- The session overview: live and idle counts per runner, the newest sessions.
-- A few key tips in place of Home's Menu box.
+- The session overview: live and idle counts (per runner when sessions come
+  from more than one), then at most five sessions and `+ n more`.
+- A few key tips in place of Home's Menu box, as many whole tips as fit.
+
+When the pane is short the tips go first, then session rows from the bottom,
+then the logo.
 
 There is no painted dark block and no selectable list. Sessions are picked in
 Agents.
@@ -360,10 +370,15 @@ time or by author.
 
 ### 11. Startup, config, flags
 
-- With a live session, or with `--session <id>`, the program starts in Agents
-  on that session, with follow on when it is live. Otherwise it starts in
-  Status. A `--session` prefix that matches no session says so in the notice
+- The focus starts on Status. The first session list that arrives decides:
+  `--session <id>` opens that session in Agents, with follow on when it is
+  live; else a live session moves the focus to Agents with follow on, unless
+  the user has already left Status or a popup is open. No later list moves the
+  focus. A `--session` prefix that matches no session says so in the notice
   line and is then forgotten.
+- `--session` pins follow to that session: the Agents title says
+  `follow · pinned`, and follow ignores other live sessions until `f` is
+  pressed.
 - No new config key and no new flag. The `customCommands` contexts keep
   working; `agent` means the Agents panel.
 
@@ -458,9 +473,6 @@ To be run again on the finished diff.
   panels and the file marks describe the open worktree only.
 - A drill into a node with thousands of steps draws every step row on each
   update, as the old Agent panel did; it is slower there than elsewhere.
-- Follow looks at every live session. With two live sessions, opening the
-  older one with `--session` turns follow on and the selection then moves to
-  the newer one; `f` stops that.
 - A click on the panel strip does nothing. From the strip, a panel is reached
   with its number key, and `esc` leaves a zoomed main pane.
 - `+` and `_` are built-in keys now. A custom command bound to one of them

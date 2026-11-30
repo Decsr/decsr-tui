@@ -44,6 +44,8 @@ func (m *Model) context() string {
 		return "stash"
 	case pAgent:
 		return "agent"
+	case pStatus:
+		return "global"
 	}
 	return "global"
 }

@@ -50,11 +50,10 @@ func twoSessions() *fakeSource {
 	}
 }
 
-// agentsModel is a Git screen over src with one tick done and a fast tick.
+// agentsModel is a model over src with one tick done and a fast tick.
 func agentsModel(t *testing.T, src *fakeSource) *Model {
 	t.Helper()
 	m := newTestModel(t, src)
-	m.cfg.Refresh.AgentMillis = 1
 	pump(m, agentTickMsg{})
 	return m
 }
@@ -108,11 +107,11 @@ func TestAgentsTreeRows(t *testing.T) {
 		t.Fatalf("rows = %q, want %q", keys, want)
 	}
 	resize(m, 200, 50) // at 120 columns the panel cuts the title of the node row
-	press(m, "5")
+	press(m, pk(pAgent))
 	v := plain(m)
 	g := runnerGlyph("claude", iconsUnicode)
 	for _, want := range []string{"▾ ● " + g + " Fix login", "├", "Explore · map the auth code", "└", "Plan", "▸ ○ " + g + " Add tests",
-		"5 Agents · follow", "44k", "3.1k"} {
+		pn(pAgent) + " · follow", "44k", "3.1k"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
@@ -121,7 +120,7 @@ func TestAgentsTreeRows(t *testing.T) {
 
 func TestAgentsFoldAndTrackers(t *testing.T) {
 	m := agentsModel(t, twoSessions())
-	press(m, "5", "f") // follow off
+	press(m, pk(pAgent), "f") // follow off
 	check := func(step string, want ...string) {
 		t.Helper()
 		if got := trackedIDs(m.store); !reflect.DeepEqual(got, want) {
@@ -152,7 +151,7 @@ func TestAgentsFoldAndTrackers(t *testing.T) {
 func TestAgentsFoldFromSubagentRow(t *testing.T) {
 	m := agentsModel(t, twoSessions())
 	m.agents.list.key = subKey("live1", "sa1")
-	press(m, "5", " ")
+	press(m, pk(pAgent), " ")
 	if m.store.unfolded["live1"] || selKey(m) != "live1" || m.agents.follow {
 		t.Fatalf("unfolded %v, row %q, follow %v", m.store.unfolded["live1"], selKey(m), m.agents.follow)
 	}
@@ -172,7 +171,7 @@ func TestAgentsFollow(t *testing.T) {
 	if selKey(m) != subKey("live1", "sa3") || m.focus != pFiles {
 		t.Fatalf("sa3: row %q focus %d", selKey(m), m.focus)
 	}
-	press(m, "5", "k")
+	press(m, pk(pAgent), "k")
 	if m.agents.follow {
 		t.Fatal("k should turn follow off")
 	}
@@ -204,7 +203,7 @@ func TestAgentsFollowAcrossSessions(t *testing.T) {
 	if selKey(m) != "b" {
 		t.Fatalf("row %q, want b", selKey(m))
 	}
-	press(m, "5", "f", " ", "G") // the session that started last is first
+	press(m, pk(pAgent), "f", " ", "G") // the session that started last is first
 	if m.store.unfolded["b"] || selKey(m) != "a" {
 		t.Fatalf("unfolded %v row %q", m.store.unfolded["b"], selKey(m))
 	}
@@ -230,7 +229,7 @@ func TestFollowKeepsFocusAndPopup(t *testing.T) {
 
 func TestAgentsMainPane(t *testing.T) {
 	m := agentsModel(t, twoSessions())
-	press(m, "5") // the main pane shows what the focused panel selects
+	press(m, pk(pAgent)) // the main pane shows what the focused panel selects
 	if m.main.title != "Fix login › Explore · follow" {
 		t.Fatalf("title %q", m.main.title)
 	}
@@ -254,7 +253,7 @@ func TestAgentsHeaderStrip(t *testing.T) {
 	if h := head(); !strings.Contains(h, "claude") || !strings.Contains(h, "Explore") {
 		t.Fatalf("header %q", h)
 	}
-	press(m, "5", "G")
+	press(m, pk(pAgent), "G")
 	tick(m)
 	if h := head(); !strings.Contains(h, "claude") || strings.Contains(h, "Explore") {
 		t.Fatalf("header %q", h)
@@ -267,7 +266,7 @@ func TestAgentsHeaderStrip(t *testing.T) {
 
 func TestMouseSelectionStopsFollow(t *testing.T) {
 	m := agentsModel(t, twoSessions())
-	press(m, "5")
+	press(m, pk(pAgent))
 	if !m.agents.follow || selKey(m) == "live1" {
 		t.Fatalf("start: follow %v row %q", m.agents.follow, selKey(m))
 	}
@@ -312,7 +311,7 @@ func TestAgentsManyIdleSessions(t *testing.T) {
 		src.snaps[s.ID] = agent.Snapshot{Session: s}
 	}
 	m := agentsModel(t, src)
-	press(m, "5", "f")
+	press(m, pk(pAgent), "f")
 	for i := 0; i < 59; i++ {
 		press(m, "j")
 		tick(m)
@@ -343,7 +342,7 @@ func TestAgentsHostileTitles(t *testing.T) {
 	m := agentsModel(t, src)
 	for _, sz := range matrix {
 		resize(m, sz[0], sz[1])
-		press(m, "5")
+		press(m, pk(pAgent))
 		checkView(t, m, sz[0], sz[1])
 		raw := m.View()
 		for _, bad := range []string{"\x1b[31m", "\x1b]0;", "\x07"} {
@@ -389,7 +388,7 @@ func TestNodeLive(t *testing.T) {
 	withEdit(src)
 	m := agentsModel(t, src)
 	resize(m, 120, 40)
-	press(m, "5")
+	press(m, pk(pAgent))
 	if selKey(m) != subKey("live1", "sa1") {
 		t.Fatalf("selected %q", selKey(m))
 	}
@@ -430,7 +429,7 @@ func TestNodeLiveStall(t *testing.T) {
 		}
 	})
 	m := agentsModel(t, src)
-	press(m, "5")
+	press(m, pk(pAgent))
 	r, _ := m.agentSel()
 	if !r.node.running() {
 		t.Fatal("the node is not running")
@@ -449,7 +448,7 @@ func TestNodeLiveEmpty(t *testing.T) {
 		Subagents: []agent.Subagent{{ID: "sa1", Type: "Explore"}},
 	}}}
 	m := agentsModel(t, src)
-	press(m, "5")
+	press(m, pk(pAgent))
 	for _, key := range []string{"e1", subKey("e1", "sa1")} {
 		m.agents.list.key = key
 		m.syncMain()
@@ -462,7 +461,7 @@ func TestNodeLiveEmpty(t *testing.T) {
 
 func TestAgentsStatusLine(t *testing.T) {
 	m := agentsModel(t, twoSessions())
-	press(m, "5")
+	press(m, pk(pAgent))
 	s := ansi.Strip(m.statusLine())
 	for _, want := range []string{"claude", "tok", "3 nodes", "running"} {
 		if !strings.Contains(s, want) {
@@ -477,7 +476,7 @@ func TestAgentsStatusLine(t *testing.T) {
 		}
 	}
 	resize(m, 120, 40)
-	press(m, "1")
+	press(m, pk(pFiles))
 	if s := ansi.Strip(m.statusLine()); !strings.Contains(s, "● idle") {
 		t.Errorf("status line off the panel: %q", s)
 	}
@@ -510,7 +509,7 @@ func TestAgentEventNamesAreSanitized(t *testing.T) {
 
 func TestSessionMetaNoStart(t *testing.T) {
 	m := agentsModel(t, twoSessions())
-	press(m, "5")
+	press(m, pk(pAgent))
 	m.agents.list.key = "old1"
 	m.syncMain()
 	if v := plain(m); strings.Contains(v, "0001-01-01") {
@@ -541,7 +540,7 @@ func drillRows(m *Model) []string {
 
 // drillInto opens the drill on a row of the tree, with follow off.
 func drillInto(m *Model, key string) {
-	press(m, "5", "f")
+	press(m, pk(pAgent), "f")
 	m.agents.list.key = key
 	press(m, "enter")
 }
@@ -549,7 +548,7 @@ func drillInto(m *Model, key string) {
 func TestDrillIntoSteps(t *testing.T) {
 	m := agentsModel(t, drillSrc())
 	resize(m, 120, 40)
-	press(m, "5", "enter")
+	press(m, pk(pAgent), "enter")
 	d := m.agents.drill
 	if d == nil || d.sid != "live1" || d.node != "sa1" || d.tab != drillSteps {
 		t.Fatalf("drill %+v", d)
@@ -558,7 +557,7 @@ func TestDrillIntoSteps(t *testing.T) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
 	v := plain(m)
-	for _, want := range []string{"5 Agents › Explore", "Steps", "Files"} {
+	for _, want := range []string{pn(pAgent) + " › Explore", "Steps", "Files"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
@@ -568,7 +567,7 @@ func TestDrillIntoSteps(t *testing.T) {
 func TestDrillFollow(t *testing.T) {
 	src := drillSrc()
 	m := agentsModel(t, src)
-	press(m, "5", "enter")
+	press(m, pk(pAgent), "enter")
 	if m.agents.drill.steps.key != "e1" || m.main.kind != mkNode {
 		t.Fatalf("cursor %q kind %d", m.agents.drill.steps.key, m.main.kind)
 	}
@@ -663,7 +662,7 @@ func TestDrillFilesTab(t *testing.T) {
 		}
 	}
 	press(m, "esc")
-	press(m, "5")
+	press(m, pk(pAgent))
 	m.agents.list.key = "live1"
 	press(m, "enter", "]")
 	rows := drillRows(m)
@@ -735,7 +734,7 @@ func TestDrillEmptyNode(t *testing.T) {
 		Subagents: []agent.Subagent{{ID: "sa1", Type: "Explore"}},
 	}}}
 	m := agentsModel(t, src)
-	press(m, "5", "f")
+	press(m, pk(pAgent), "f")
 	m.agents.list.key = subKey("e1", "sa1")
 	press(m, "enter")
 	d := m.agents.drill
@@ -766,7 +765,7 @@ func TestDrillHostileStep(t *testing.T) {
 		Subagents: []agent.Subagent{{ID: "sx", Type: hostile, Description: hostile, Finished: true}},
 	}}}
 	m := agentsModel(t, src)
-	press(m, "5", "f")
+	press(m, pk(pAgent), "f")
 	m.agents.list.key = "h1"
 	press(m, "enter")
 	for _, step := range []string{"k1", "s1", "ed"} {
@@ -774,7 +773,7 @@ func TestDrillHostileStep(t *testing.T) {
 		m.syncLists()
 		for _, sz := range matrix {
 			resize(m, sz[0], sz[1])
-			press(m, "5")
+			press(m, pk(pAgent))
 			checkView(t, m, sz[0], sz[1])
 			raw := m.View()
 			for _, bad := range []string{"\x1b[31m", "\x1b]0;", "\x07"} {
@@ -795,7 +794,7 @@ func TestTextLinesSanitize(t *testing.T) {
 
 func TestMouseInDrillStopsFollow(t *testing.T) {
 	m := agentsModel(t, drillSrc())
-	press(m, "5", "enter")
+	press(m, pk(pAgent), "enter")
 	if !m.agents.follow {
 		t.Fatal("follow should be on")
 	}
@@ -816,15 +815,25 @@ func TestMouseInDrillStopsFollow(t *testing.T) {
 	}
 }
 
+func TestPinnedTitle(t *testing.T) {
+	src := twoSessions()
+	m := newStartupModel(t, src, Options{Session: "live"})
+	if got := m.panelTitle(pAgent, false); !strings.Contains(got, "follow · pinned") {
+		t.Fatalf("title %q", got)
+	}
+	press(m, "f", "f")
+	if got := m.panelTitle(pAgent, false); !strings.Contains(got, "follow") || strings.Contains(got, "pinned") {
+		t.Fatalf("title %q", got)
+	}
+}
+
 func TestOpenAgentsClosesTheDrill(t *testing.T) {
 	m := agentsModel(t, drillSrc())
-	press(m, "5", "enter")
+	press(m, pk(pAgent), "enter")
 	if m.agents.drill == nil {
 		t.Fatal("no drill")
 	}
-	m.screen = scHome
-	m.home.col, m.home.cur = homeColSessions, 1
-	press(m, "enter")
+	m.openAgents(m.store.sessions[1])
 	if m.agents.drill != nil || selKey(m) != "old1" {
 		t.Fatalf("drill %v row %q", m.agents.drill, selKey(m))
 	}
@@ -863,7 +872,7 @@ func TestNodeLiveCostIsBounded(t *testing.T) {
 func TestSessionListErrorKeepsTheList(t *testing.T) {
 	src := drillSrc()
 	m := agentsModel(t, src)
-	press(m, "5", "enter")
+	press(m, pk(pAgent), "enter")
 	src.sessErr = errors.New("boom")
 	src.sessions = nil
 	press(m, "R")
@@ -874,7 +883,7 @@ func TestSessionListErrorKeepsTheList(t *testing.T) {
 
 func TestDrillEnterOpensTheTracker(t *testing.T) {
 	m := agentsModel(t, drillSrc())
-	press(m, "5", "f")
+	press(m, pk(pAgent), "f")
 	m.agents.list.key = "old1"
 	press(m, "enter")
 	if m.store.tracked["old1"] == nil {
@@ -888,12 +897,12 @@ func TestSessionFlagWithoutAMatch(t *testing.T) {
 	if !strings.Contains(m.noticeLine(), "no session starts with zzz") || m.opts.Session != "" {
 		t.Fatalf("notice %q session %q", m.noticeLine(), m.opts.Session)
 	}
-	focus, screen, sel := m.focus, m.screen, m.agents.list.key
+	focus, sel := m.focus, m.agents.list.key
 	src.sessions = append(src.sessions, agent.Session{Runner: "claude", ID: "zzz1", Title: "Late", Updated: time.Now()})
 	src.snaps["zzz1"] = agent.Snapshot{Session: src.sessions[2]}
 	press(m, "R")
-	if m.focus != focus || m.screen != screen || m.agents.list.key != sel {
-		t.Fatalf("focus %d screen %d row %q", m.focus, m.screen, m.agents.list.key)
+	if m.focus != focus || m.agents.list.key != sel {
+		t.Fatalf("focus %d row %q", m.focus, m.agents.list.key)
 	}
 }
 
@@ -919,7 +928,7 @@ func TestAgentsFollowStartTimeBeatsTreeOrder(t *testing.T) {
 
 func TestDrillStepsCursorStartsOnNewest(t *testing.T) {
 	m := agentsModel(t, drillSrc())
-	press(m, "5", "f")
+	press(m, pk(pAgent), "f")
 	m.agents.list.key = "live1"
 	press(m, "enter")
 	if m.agents.drill.steps.key != "e0" {

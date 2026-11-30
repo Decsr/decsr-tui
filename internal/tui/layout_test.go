@@ -5,7 +5,10 @@ import (
 	"testing"
 )
 
-var layoutSmall = []bool{false, false, false, true, false}
+var layoutKinds = []panelKind{kindRegular, kindRegular, kindRegular, kindSmall, kindRegular}
+
+// sixKinds is a six-panel column with a fixed panel first and a small one last.
+var sixKinds = []panelKind{kindFixed, kindRegular, kindRegular, kindRegular, kindRegular, kindSmall}
 
 // P builds a panelRect.
 func P(id panelID, x, y, w, h int) panelRect { return panelRect{id, rect{x, y, w, h}} }
@@ -22,7 +25,7 @@ func TestArrangement(t *testing.T) {
 		{30, 20, arrStacked}, {79, 20, arrStacked},
 	}
 	for _, c := range cases {
-		out := computeLayout(layoutIn{w: c.w, h: c.h, small: layoutSmall})
+		out := computeLayout(layoutIn{w: c.w, h: c.h, kinds: layoutKinds})
 		if out.arr != c.want {
 			t.Errorf("%dx%d: arr = %v, want %v", c.w, c.h, out.arr, c.want)
 		}
@@ -34,8 +37,9 @@ func TestArrangement(t *testing.T) {
 
 // TestLayoutRects compares the whole layoutOut for fixed cases.
 func TestLayoutRects(t *testing.T) {
+	// The fixture is five panels of the engine, not the model's panels.
 	const (
-		F, B, C, S, A = pFiles, pBranches, pCommits, pStash, pAgent
+		F, B, C, S, A = panelID(0), panelID(1), panelID(2), panelID(3), panelID(4)
 	)
 	cases := []struct {
 		name string
@@ -88,7 +92,7 @@ func TestLayoutRects(t *testing.T) {
 			main:   rect{0, 20, 70, 21}}},
 	}
 	for _, c := range cases {
-		c.in.small = layoutSmall
+		c.in.kinds = layoutKinds
 		got := computeLayout(c.in)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
@@ -98,14 +102,16 @@ func TestLayoutRects(t *testing.T) {
 
 // TestLayoutInvariants checks geometry rules over a sweep of sizes and inputs.
 func TestLayoutInvariants(t *testing.T) {
-	for w := 30; w <= 220; w += 7 {
-		for h := 8; h <= 70; h++ {
-			for focus := panelID(0); focus < numPanels; focus++ {
-				for mode := modeNormal; mode <= modeFull; mode++ {
-					for _, mf := range []bool{false, true} {
-						for _, lg := range []bool{false, true} {
-							in := layoutIn{w: w, h: h, small: layoutSmall, focus: focus, mainFocus: mf, mode: mode, wantLog: lg}
-							checkLayout(t, in, computeLayout(in))
+	for _, kinds := range [][]panelKind{layoutKinds, sixKinds} {
+		for w := 30; w <= 220; w += 7 {
+			for h := 8; h <= 70; h++ {
+				for focus := panelID(0); focus < panelID(len(kinds)); focus++ {
+					for mode := modeNormal; mode <= modeFull; mode++ {
+						for _, mf := range []bool{false, true} {
+							for _, lg := range []bool{false, true} {
+								in := layoutIn{w: w, h: h, kinds: kinds, focus: focus, mainFocus: mf, mode: mode, wantLog: lg}
+								checkLayout(t, in, computeLayout(in))
+							}
 						}
 					}
 				}
@@ -142,13 +148,25 @@ func checkLayout(t *testing.T, in layoutIn, out layoutOut) {
 	if area != in.w*bh {
 		t.Fatalf("%+v: area %d, want %d", in, area, in.w*bh)
 	}
+	grow := int(in.focus)
+	if in.kinds[grow] == kindFixed {
+		for i, k := range in.kinds {
+			if k == kindRegular {
+				grow = i
+				break
+			}
+		}
+	}
 	focusH := 0
 	for _, p := range out.panels {
 		if p.h != 1 && (p.h < 3 || p.w < 12) {
 			t.Fatalf("%+v: bad panel %+v", in, p)
 		}
-		if p.id == in.focus {
+		if int(p.id) == grow {
 			focusH = p.h
+		}
+		if in.kinds[p.id] == kindFixed && p.h != 1 && out.side != sideStrip && p.h != smallH {
+			t.Fatalf("%+v: fixed panel %+v is not %d rows", in, p, smallH)
 		}
 	}
 	if out.main.w > 0 && (out.main.h < 3 || out.main.w < 12) {
@@ -166,7 +184,7 @@ func checkLayout(t *testing.T, in layoutIn, out layoutOut) {
 		for _, p := range out.panels {
 			seen[p.id]++
 		}
-		for id := panelID(0); id < panelID(len(in.small)); id++ {
+		for id := panelID(0); id < panelID(len(in.kinds)); id++ {
 			if seen[id] != 1 {
 				t.Fatalf("%+v: panel %d appears %d times", in, id, seen[id])
 			}
@@ -175,8 +193,55 @@ func checkLayout(t *testing.T, in layoutIn, out layoutOut) {
 	if out.side == sideShared {
 		for _, p := range out.panels {
 			if p.h > focusH {
-				t.Fatalf("%+v: panel %+v taller than focused (%d)", in, p, focusH)
+				t.Fatalf("%+v: panel %+v taller than the grow panel (%d)", in, p, focusH)
 			}
+		}
+	}
+}
+
+// TestLayoutRectsSixPanels checks a column with a fixed panel first.
+func TestLayoutRectsSixPanels(t *testing.T) {
+	const St, Ag, Fi, Br, Co, Sh panelID = 0, 1, 2, 3, 4, 5
+	sharedA := []panelRect{P(St, 0, 0, 42, 3), P(Ag, 0, 3, 42, 15), P(Fi, 0, 18, 42, 5), P(Br, 0, 23, 42, 5), P(Co, 0, 28, 42, 5), P(Sh, 0, 33, 42, 3)}
+	cases := []struct {
+		name string
+		in   layoutIn
+		want layoutOut
+	}{
+		{"a", layoutIn{w: 120, h: 40, focus: Ag, wantLog: true}, layoutOut{arr: arrSide, side: sideShared,
+			panels: sharedA, main: rect{42, 0, 78, 36}}},
+		{"b", layoutIn{w: 120, h: 40, focus: St}, layoutOut{arr: arrSide, side: sideShared,
+			panels: sharedA, main: rect{42, 0, 78, 36}}},
+		{"c", layoutIn{w: 120, h: 40, focus: Sh}, layoutOut{arr: arrSide, side: sideShared,
+			panels: []panelRect{P(St, 0, 0, 42, 3), P(Ag, 0, 3, 42, 5), P(Fi, 0, 8, 42, 5), P(Br, 0, 13, 42, 5), P(Co, 0, 18, 42, 5), P(Sh, 0, 23, 42, 13)},
+			main:   rect{42, 0, 78, 36}}},
+		{"d", layoutIn{w: 200, h: 50, focus: Fi, wantLog: true}, layoutOut{arr: arrSide, side: sideShared,
+			panels: []panelRect{P(St, 0, 0, 56, 3), P(Ag, 0, 3, 56, 5), P(Fi, 0, 8, 56, 20), P(Br, 0, 28, 56, 5), P(Co, 0, 33, 56, 5), P(Sh, 0, 38, 56, 3)},
+			log:    rect{0, 41, 56, 5}, main: rect{56, 0, 144, 46}}},
+		{"e", layoutIn{w: 80, h: 24, focus: Fi}, layoutOut{arr: arrSide, side: sideCollapsed,
+			panels: []panelRect{P(St, 0, 0, 30, 1), P(Ag, 0, 1, 30, 1), P(Fi, 0, 2, 30, 15), P(Br, 0, 17, 30, 1), P(Co, 0, 18, 30, 1), P(Sh, 0, 19, 30, 1)},
+			main:   rect{30, 0, 50, 20}}},
+		{"f", layoutIn{w: 80, h: 24, focus: St}, layoutOut{arr: arrSide, side: sideCollapsed,
+			panels: []panelRect{P(St, 0, 0, 30, 3), P(Ag, 0, 3, 30, 13), P(Fi, 0, 16, 30, 1), P(Br, 0, 17, 30, 1), P(Co, 0, 18, 30, 1), P(Sh, 0, 19, 30, 1)},
+			main:   rect{30, 0, 50, 20}}},
+		{"g", layoutIn{w: 30, h: 12, focus: St}, layoutOut{arr: arrSingle,
+			strip: rect{0, 0, 30, 1}, main: rect{0, 1, 30, 7}}},
+		{"h", layoutIn{w: 60, h: 20, focus: Ag}, layoutOut{arr: arrStacked, side: sideCollapsed,
+			panels: []panelRect{P(St, 0, 0, 60, 1), P(Ag, 0, 1, 60, 6), P(Fi, 0, 7, 60, 1), P(Br, 0, 8, 60, 1), P(Co, 0, 9, 60, 1), P(Sh, 0, 10, 60, 1)},
+			main:   rect{0, 11, 60, 5}}},
+		{"i", layoutIn{w: 45, h: 18, focus: Co}, layoutOut{arr: arrSingle, side: sideCollapsed,
+			panels: []panelRect{P(St, 0, 0, 45, 1), P(Ag, 0, 1, 45, 1), P(Fi, 0, 2, 45, 1), P(Br, 0, 3, 45, 1), P(Co, 0, 4, 45, 9), P(Sh, 0, 13, 45, 1)}}},
+		{"j", layoutIn{w: 60, h: 20, focus: St}, layoutOut{arr: arrStacked, side: sideCollapsed,
+			panels: []panelRect{P(St, 0, 0, 60, 3), P(Ag, 0, 3, 60, 4), P(Fi, 0, 7, 60, 1), P(Br, 0, 8, 60, 1), P(Co, 0, 9, 60, 1), P(Sh, 0, 10, 60, 1)},
+			main:   rect{0, 11, 60, 5}}},
+		{"k", layoutIn{w: 120, h: 40, mode: modeFull, focus: St}, layoutOut{arr: arrSide,
+			strip: rect{0, 0, 120, 1}, main: rect{0, 1, 120, 35}}},
+	}
+	for _, c := range cases {
+		c.in.kinds = sixKinds
+		got := computeLayout(c.in)
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
 	}
 }

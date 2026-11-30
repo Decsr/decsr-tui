@@ -16,7 +16,7 @@ import (
 
 var matrix = [][2]int{{200, 50}, {120, 40}, {100, 30}, {80, 24}, {70, 45}, {60, 20}, {45, 18}, {30, 10}}
 
-// workspaceModel is a Git screen with three commits, one changed file and a
+// workspaceModel is a model with three commits, one changed file and a
 // live agent session.
 func workspaceModel(t *testing.T) *Model {
 	t.Helper()
@@ -51,7 +51,8 @@ func TestWorkspaceFitsEverySize(t *testing.T) {
 		useTheme(t, theme)
 		m := workspaceModel(t)
 		for _, sz := range matrix {
-			for _, f := range []string{"1", "2", "3", "4", "5"} {
+			for p := panelID(0); p < numPanels; p++ {
+				f := pk(p)
 				name := fmt.Sprintf("%s %dx%d focus %s", theme, sz[0], sz[1], f)
 				resize(m, sz[0], sz[1])
 				press(m, f)
@@ -63,7 +64,7 @@ func TestWorkspaceFitsEverySize(t *testing.T) {
 					t.Fatalf("%s: the footer lacks its anchor: %q", name, foot)
 				}
 				lay := m.layout()
-				if lay.side != sideStrip {
+				if lay.side != sideStrip && len(lay.panels) > 0 {
 					v := plain(m)
 					for i, n := range panelNames {
 						if !strings.Contains(v, fmt.Sprintf("%d %s", i+1, n)) {
@@ -91,19 +92,19 @@ func TestTitleRows(t *testing.T) {
 	m := workspaceModel(t)
 	resize(m, 80, 24)
 	v := plain(m)
-	for _, want := range []string{"2 Branches · main", "3 Commits · " + m.commits.commits[0].Short, "4 Stash · 0", "5 Agents · ● live"} {
+	for _, want := range []string{pn(pBranches) + " · main", pn(pCommits) + " · " + m.commits.commits[0].Short, pn(pStash) + " · 0", pn(pAgent) + " · ● live"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("missing %q in\n%s", want, v)
 		}
 	}
-	press(m, "2")
-	if v := plain(m); !strings.Contains(v, "1 Files · 1") {
+	press(m, pk(pBranches))
+	if v := plain(m); !strings.Contains(v, pn(pFiles)+" · 1") {
 		t.Fatalf("missing the file count in\n%s", v)
 	}
 	c := newTestModel(t, fakeAgent())
 	resize(c, 80, 24)
-	press(c, "2")
-	if v := plain(c); !strings.Contains(v, "1 Files · clean") {
+	press(c, pk(pBranches))
+	if v := plain(c); !strings.Contains(v, pn(pFiles)+" · clean") {
 		t.Fatalf("missing clean in\n%s", v)
 	}
 }
@@ -118,7 +119,7 @@ func TestScreenModes(t *testing.T) {
 	if m.mode != modeFull || m.layout().main.w != 0 {
 		t.Fatalf("mode %v, main width %d", m.mode, m.layout().main.w)
 	}
-	if !strings.Contains(plain(m), "2 Branches") {
+	if !strings.Contains(plain(m), pn(pBranches)) {
 		t.Fatal("full mode lost the title rows")
 	}
 	press(m, "+")
@@ -131,7 +132,7 @@ func TestScreenModes(t *testing.T) {
 	}
 
 	press(m, "+", "+") // normal, then half
-	press(m, "1", "enter")
+	press(m, pk(pFiles), "enter")
 	lay := m.layout()
 	if m.main.stg == nil || lay.strip.h != 1 || len(lay.panels) != 0 || lay.main.h != 35 {
 		t.Fatalf("staging in half mode: stg=%v strip=%+v panels=%d main=%+v", m.main.stg != nil, lay.strip, len(lay.panels), lay.main)
@@ -146,11 +147,6 @@ func TestScreenModes(t *testing.T) {
 		t.Fatalf("mode changed under a popup: %v", m.mode)
 	}
 	press(m, "esc")
-	m.screen = scHome
-	press(m, "+")
-	if m.mode != modeHalf {
-		t.Fatalf("mode changed on Home: %v", m.mode)
-	}
 }
 
 func TestTooSmall(t *testing.T) {
@@ -165,13 +161,9 @@ func TestTooSmall(t *testing.T) {
 	}
 	sizes := [][2]int{{29, 7}, {30, 7}, {29, 8}}
 	for _, sz := range sizes {
-		for _, scr := range []screen{scGit, scHome} {
-			m.screen = scr
-			resize(m, sz[0], sz[1])
-			check(fmt.Sprint("screen ", scr), sz)
-		}
+		resize(m, sz[0], sz[1])
+		check("screen", sz)
 	}
-	m.screen = scGit
 	resize(m, 80, 24)
 	press(m, "?")
 	for _, sz := range sizes {
@@ -192,14 +184,22 @@ func TestTooSmall(t *testing.T) {
 func TestMouseOnCollapsedPanels(t *testing.T) {
 	m := workspaceModel(t)
 	resize(m, 80, 24)
-	press(m, "1")
-	wheel := tea.MouseMsg{X: 5, Y: 2 + 17, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown}
+	press(m, pk(pFiles))
+	wheel := tea.MouseMsg{X: 5, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown}
+	click := tea.MouseMsg{X: 5, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
+	row := 0
+	for _, pr := range m.layout().panels {
+		if pr.id == pCommits {
+			row = pr.y
+		}
+	}
+	wheel.Y, click.Y = 2+row, 2+row
 	cur := m.commits.list.cur
 	pump(m, wheel)
 	if m.focus != pFiles || m.commits.list.cur != cur {
 		t.Fatalf("a wheel on a title row acted: focus %v cur %d", m.focus, m.commits.list.cur)
 	}
-	pump(m, tea.MouseMsg{X: 5, Y: 2 + 17, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	pump(m, click)
 	if m.focus != pCommits {
 		t.Fatalf("focus %v, want Commits", m.focus)
 	}
@@ -209,7 +209,7 @@ func TestMouseOnCollapsedPanels(t *testing.T) {
 	writeFile(t, s.repo.Dir, "n2.txt", "x\n")
 	press(s, "R")
 	resize(s, 30, 10)
-	press(s, "1", "j", "j", "j")
+	press(s, pk(pFiles), "j", "j", "j")
 	last := len(s.files.files) - 1
 	if last < 2 || s.files.list.cur != last {
 		t.Fatalf("files %d, cursor %d", len(s.files.files), s.files.list.cur)
@@ -233,7 +233,7 @@ func TestMouseOnCollapsedPanels(t *testing.T) {
 
 func TestStagingKeepsBottomBorder(t *testing.T) {
 	m := workspaceModel(t)
-	press(m, "1", "enter")
+	press(m, pk(pFiles), "enter")
 	resize(m, 30, 8)
 	if m.main.stg == nil {
 		t.Fatal("staging view closed")
@@ -249,7 +249,7 @@ func TestCustomKeyBeforeScreenMode(t *testing.T) {
 	cfg.CustomCommands = []config.Custom{{Key: "+", Context: "files", Description: "hi", Command: "echo hi", Output: "log"}}
 	m := newTestModelOpts(t, nil, Options{Config: cfg})
 	writeFile(t, m.repo.Dir, "a.txt", strings.Replace(lines(10), "line3", "changed", 1))
-	press(m, "R", "1", "+")
+	press(m, "R", pk(pFiles), "+")
 	if m.mode != modeNormal || !strings.Contains(strings.Join(m.log.last(5), "\n"), "echo hi") {
 		t.Fatalf("custom command did not run: mode %v, log %q", m.mode, m.log.last(5))
 	}
@@ -257,7 +257,7 @@ func TestCustomKeyBeforeScreenMode(t *testing.T) {
 	if m.main.stg == nil || m.mode != modeHalf {
 		t.Fatalf("staging %v, mode %v", m.main.stg != nil, m.mode)
 	}
-	press(m, "esc", "2", "+")
+	press(m, "esc", pk(pBranches), "+")
 	if m.mode != modeFull {
 		t.Fatalf("mode %v on Branches, want full", m.mode)
 	}
@@ -268,8 +268,8 @@ func TestResizeKeepsModalUsable(t *testing.T) {
 		keys []string
 		is   func(*Model) bool
 	}{
-		"staging": {[]string{"1", "enter"}, func(m *Model) bool { return m.main.stg != nil }},
-		"todo":    {[]string{"3", "i"}, func(m *Model) bool { return m.todo != nil }},
+		"staging": {[]string{pk(pFiles), "enter"}, func(m *Model) bool { return m.main.stg != nil }},
+		"todo":    {[]string{pk(pCommits), "i"}, func(m *Model) bool { return m.todo != nil }},
 		"help":    {[]string{"?"}, func(m *Model) bool { return m.popup != nil }},
 	}
 	for name, o := range open {
@@ -296,8 +296,8 @@ func TestStripWithoutColour(t *testing.T) {
 	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
 	m := workspaceModel(t)
 	resize(m, 30, 10)
-	press(m, "1")
-	if l := ansi.Strip(strings.Split(m.View(), "\n")[2]); !strings.Contains(l, "[1 Files]") {
+	press(m, pk(pFiles))
+	if l := ansi.Strip(strings.Split(m.View(), "\n")[2]); !strings.Contains(l, "["+pn(pFiles)+"]") {
 		t.Fatalf("strip: %q", l)
 	}
 }
@@ -308,11 +308,11 @@ func TestLongBranchInTitleRow(t *testing.T) {
 	gitIn(t, m.repo.Dir, "checkout", "-q", "-b", name)
 	press(m, "R")
 	resize(m, 80, 24)
-	press(m, "1")
+	press(m, pk(pFiles))
 	ls := checkView(t, m, 80, 24)
 	found := false
 	for _, l := range ls {
-		if p := ansi.Strip(l); strings.Contains(p, "2 Branches") {
+		if p := ansi.Strip(l); strings.Contains(p, pn(pBranches)) {
 			found = true
 			if !strings.Contains(p, "…") {
 				t.Fatalf("branch title row not cut: %q", p)
