@@ -16,12 +16,13 @@ const (
 	panelFilter = 5 // a panel this tall shows its filter line
 )
 
-// panelSmall marks the panels that take the small height when they lack focus.
-var panelSmall = [numPanels]bool{pStash: true}
+// panelKinds is how each side panel takes its height.
+var panelKinds = [numPanels]panelKind{pStatus: kindFixed, pStash: kindSmall}
 
 // groupColor is the colour of a panel when it has focus: the command-group
 // colours of the decsr palette.
 var groupColor = [numPanels]lipgloss.TerminalColor{
+	pStatus:   ui.Accent,
 	pFiles:    ui.GroupProject,
 	pBranches: ui.GroupRun,
 	pCommits:  ui.GroupSession,
@@ -34,7 +35,7 @@ func (m *Model) bodyH() int { return max(m.h-4, 1) }
 
 // layout is the screen rectangles for the size, the focus and the screen mode.
 func (m *Model) layout() layoutOut {
-	return computeLayout(layoutIn{w: m.w, h: m.h, small: panelSmall[:], focus: m.focus,
+	return computeLayout(layoutIn{w: m.w, h: m.h, kinds: panelKinds[:], focus: m.focus,
 		mainFocus: m.mainFocus || m.modal(), mode: m.mode, wantLog: m.showLog})
 }
 
@@ -89,6 +90,9 @@ func (m *Model) panelTitle(id panelID, tabsShown bool) string {
 		}
 		if m.agents.follow {
 			t += " · follow"
+			if m.agents.pin != "" {
+				t += " · pinned"
+			}
 		}
 	}
 	return t
@@ -96,6 +100,8 @@ func (m *Model) panelTitle(id panelID, tabsShown bool) string {
 
 func (m *Model) emptyText(id panelID) string {
 	switch id {
+	case pStatus:
+		return ""
 	case pFiles:
 		return "working tree clean"
 	case pBranches:
@@ -146,6 +152,10 @@ func (m *Model) panelOpts(pr panelRect) (ui.PanelOpts, bool) {
 func (m *Model) panelBox(pr panelRect) string {
 	o, focused := m.panelOpts(pr)
 	inner := pr.w - 4
+	if pr.id == pStatus {
+		o.Body = []string{" " + fit(m.statusRow(max(inner-1, 0)), max(inner-1, 0))}
+		return ui.PanelSized(o, pr.w, pr.h)
+	}
 	rows := ui.PanelBodyRows(o, pr.h)
 	its := m.items(pr.id, inner-1)
 	if len(its) == 0 {
@@ -201,9 +211,8 @@ func (m *Model) mainBox(r rect) string {
 	return ui.PanelSized(o, r.w, r.h)
 }
 
-// View renders the whole screen: header, notice line, the body of the screen
-// (Home or Git), status line and footer, then the popup over it. Home
-// is drawn on the painted dark background; Git keeps the terminal's.
+// View renders the whole screen: header, notice line, the panels and the main
+// pane, status line and footer, then the popup over it.
 func (m *Model) View() string {
 	if m.w < 1 || m.h < 2 {
 		return ""
@@ -211,21 +220,7 @@ func (m *Model) View() string {
 	if m.w < minTermW || m.h < minTermH {
 		return tooSmallView(m.w, m.h)
 	}
-	if m.screen == scHome {
-		return ui.WithDark(func() string { return paintBackground(m.compose(), m.w, m.h) })
-	}
-	return m.compose()
-}
-
-func (m *Model) compose() string {
-	var body []string
-	switch m.screen {
-	case scHome:
-		body = m.homeBody(m.w, m.bodyH())
-	default:
-		body = m.gitBody()
-	}
-	rows := append([]string{m.headerLine(), m.noticeLine()}, body...)
+	rows := append([]string{m.headerLine(), m.noticeLine()}, m.gitBody()...)
 	rows = append(rows, m.statusLine(), m.hints(m.w))
 	v := strings.Join(rows, "\n")
 	if m.popup != nil {
@@ -234,7 +229,7 @@ func (m *Model) compose() string {
 	return fitView(v, m.w, m.h)
 }
 
-// gitBody is the Git screen: every rectangle of the layout drawn at its place,
+// gitBody is the body: every rectangle of the layout drawn at its place,
 // in exactly bodyH rows of m.w cells.
 func (m *Model) gitBody() []string {
 	lay := m.layout()
@@ -275,6 +270,8 @@ func (m *Model) gitBody() []string {
 // panelSummary is what the title row of a collapsed panel says about it.
 func (m *Model) panelSummary(id panelID) string {
 	switch id {
+	case pStatus:
+		return repoName(m.repo) + " → " + m.branchName()
 	case pFiles:
 		if n := len(m.files.files); n > 0 {
 			return itoa(n)
@@ -320,12 +317,12 @@ func (m *Model) titleRow(id panelID, w int) string {
 	return fit(rule.Render("─ ")+txt.Render(name)+rule.Render(" "+strings.Repeat("─", fill)), w)
 }
 
-// panelStrip is the one-line list of the five panels, exactly w cells. The
+// panelStrip is the one-line list of the six panels, exactly w cells. The
 // focused panel is bold in its group colour, or in brackets without colour;
 // when the line is too wide the others show their number only.
 func (m *Model) panelStrip(w int) string {
 	muted := lipgloss.NewStyle().Foreground(ui.Muted)
-	build := func(short bool) string {
+	build := func(short bool, sep string) string {
 		parts := make([]string, numPanels)
 		for i := panelID(0); i < numPanels; i++ {
 			label := fmt.Sprintf("%d %s", int(i)+1, panelNames[i])
@@ -340,11 +337,14 @@ func (m *Model) panelStrip(w int) string {
 				parts[i] = muted.Render(label)
 			}
 		}
-		return " " + strings.Join(parts, muted.Render(" · "))
+		return " " + strings.Join(parts, muted.Render(sep))
 	}
-	s := build(false)
+	s := build(false, " · ")
 	if lenW(s) > w {
-		s = build(true)
+		s = build(true, " · ")
+	}
+	if lenW(s) > w {
+		s = build(true, " ")
 	}
 	return fit(s, w)
 }
@@ -384,7 +384,7 @@ func pick(lines []string, i int) string {
 // ---- mouse ----
 
 func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
-	if m.popup != nil || m.screen != scGit {
+	if m.popup != nil {
 		return nil
 	}
 	lay := m.layout()
@@ -410,7 +410,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		if !in(pr.rect) {
 			continue
 		}
-		if pr.h == 1 {
+		if pr.h == 1 || pr.id == pStatus { // a title row or the Status panel: a click focuses it
 			if wheel == 0 && msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
 				m.focus, m.mainFocus = pr.id, false
 			}

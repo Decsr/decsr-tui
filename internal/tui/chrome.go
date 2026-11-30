@@ -5,41 +5,15 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
-// The chrome is what every screen shares: the header (wordmark, screen tabs,
-// branch and repo state chips, the agent strip), the notice line under it, the
-// status line and the footer of keycap pills.
-
-type screen int
-
-const (
-	scHome screen = iota
-	scGit
-)
-
-var screenInfo = [...]struct{ key, name string }{scHome: {"H", "Home"}, scGit: {"G", "Git"}}
-
-// screenKey handles the keys that switch screen: H and G. G is also "go
-// to the bottom" of a list, so on the Git screen it stays with the list.
-func (m *Model) screenKey(k string) (tea.Cmd, bool) {
-	switch k {
-	case "H":
-		m.screen = scHome
-		return nil, true
-	case "G":
-		if m.screen != scGit {
-			m.screen = scGit
-			return nil, true
-		}
-	}
-	return nil, false
-}
+// The chrome is what surrounds the panels: the header (wordmark, branch and
+// repo state chips, the agent strip), the notice line under it, the status
+// line and the footer of keycap pills.
 
 // ---- notice line ----
 
@@ -86,35 +60,9 @@ func (m *Model) noticeLine() string {
 
 // ---- header ----
 
-// tabs are the screen tabs: "H Home  G Git", the active one a filled
-// pill (in brackets when there are no colours); compact is just the keys.
-func (m *Model) tabs(compact bool) string {
-	var parts []string
-	for i, s := range screenInfo {
-		label := s.key + " " + s.name
-		if compact {
-			label = s.key
-		}
-		if screen(i) == m.screen {
-			if ui.NoColor() {
-				parts = append(parts, "["+label+"]")
-			} else {
-				parts = append(parts, chip(label, ui.Accent))
-			}
-			continue
-		}
-		if compact {
-			parts = append(parts, sDim.Render(label))
-		} else {
-			parts = append(parts, sBold.Render(s.key)+sDim.Render(" "+s.name))
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
-// headerLine is the top line: the decsr mark, the repo name, the screen tabs,
-// the branch with ahead and behind, the repo state and a running network
-// command on the left; the agent strip on the right. Items are kept by
+// headerLine is the top line: the decsr mark, the repo name, the branch with
+// ahead and behind, the repo state and a running network command on the left;
+// the agent strip on the right. Items are kept by
 // priority, whole: the first one that does not fit ends the walk. The kept
 // items are drawn in line order.
 func (m *Model) headerLine() string {
@@ -142,15 +90,14 @@ func (m *Model) headerLine() string {
 	// the slots are in line order; prio lists them by priority
 	const (
 		sName = iota
-		sTabs
 		sBranch
 		sAhead
 		sState
 		sNet
 		nSlots
 	)
-	slots := [nSlots]string{sName: name, sTabs: "  " + m.tabs(m.w < 80), sBranch: branch, sAhead: ahead, sState: state, sNet: net}
-	prio := []int{sTabs, sBranch, sState, sNet, sAhead, sName}
+	slots := [nSlots]string{sName: name, sBranch: branch, sAhead: ahead, sState: state, sNet: net}
+	prio := []int{sBranch, sState, sNet, sAhead, sName}
 	budget := m.w - 3 // ui.Header draws "◆ " and keeps a cell before the right side
 	used := lenW("decsr")
 	var keep [nSlots]bool
@@ -255,7 +202,7 @@ func (m *Model) agentStrip(w int) string {
 // statusLine is decsr's status bar: the repo or network state and the last line of
 // the command log.
 func (m *Model) statusLine() string {
-	if m.screen == scGit && m.focus == pAgent {
+	if m.focus == pAgent {
 		if _, ok := m.agentSel(); ok {
 			return m.agentsStatusLine()
 		}
@@ -314,22 +261,15 @@ func fitHints(width int, hints []ui.Hint) []ui.Hint {
 }
 
 // hintList is the full footer list of the current state: the keys of the
-// screen (of the focused panel on Git, in its current mode) as hints, ending
-// with the anchor that is always shown.
+// focused panel in its current mode as hints, ending with the anchor that is
+// always shown.
 func (m *Model) hintList() []ui.Hint {
 	var hs []ui.Hint
-	switch {
-	case m.screen == scHome:
-		hs = []ui.Hint{{Key: "↑↓", Label: "move"}, {Key: "←→", Label: "list"}, {Key: "enter", Label: "open"},
-			{Key: "G", Label: "git"}, {Key: "q", Label: "quit"}, {Key: "?", Label: "help"}}
-	default:
-		for _, b := range m.bindings() {
-			hs = append(hs, ui.Hint{Key: showKey(b.key), Label: b.desc})
-		}
-		if !m.modal() && !m.mainFocus {
-			hs = append(hs, ui.Hint{Key: "H", Label: "home"}, ui.Hint{Key: "+", Label: "mode"},
-				ui.Hint{Key: "q", Label: "quit"}, ui.Hint{Key: "?", Label: "help"})
-		}
+	for _, b := range m.bindings() {
+		hs = append(hs, ui.Hint{Key: showKey(b.key), Label: b.desc})
+	}
+	if !m.modal() && !m.mainFocus {
+		hs = append(hs, ui.Hint{Key: "+", Label: "mode"}, ui.Hint{Key: "q", Label: "quit"}, ui.Hint{Key: "?", Label: "help"})
 	}
 	return hs
 }
@@ -349,20 +289,14 @@ type helpSection struct {
 	keys  []binding
 }
 
-var screenBindings = []binding{{"H", "Home"}, {"G", "Git (from Home)"}}
-
+// helpSections are the sections of the help popup: the keys of the focused
+// panel (none for Status), the global keys and the custom commands that apply here.
 func (m *Model) helpSections() []helpSection {
-	switch m.screen {
-	case scHome:
-		return []helpSection{
-			{"Home", ui.GroupSession, []binding{{"↑↓ j k", "move in the list"}, {"← → tab", "switch between sessions and menu"},
-				{"home end", "first / last row"}, {"enter", "open the session in Agents / run the menu row"}, {"a g", "Agents, Git"}}},
-			{"Screens", ui.GroupRun, screenBindings},
-			{"General", ui.GroupUsage, []binding{{"R", "refresh"}, {"?", "help"}, {"q", "quit"}}},
-		}
+	var secs []helpSection
+	if keys := m.bindings(); len(keys) > 0 {
+		secs = append(secs, helpSection{panelNames[m.focus], groupColor[m.focus].(lipgloss.TerminalColor), keys})
 	}
-	secs := []helpSection{{panelNames[m.focus], groupColor[m.focus].(lipgloss.TerminalColor), m.bindings()}}
-	secs = append(secs, helpSection{"Global", ui.GroupUsage, globalBindings}, helpSection{"Screens", ui.GroupRun, screenBindings})
+	secs = append(secs, helpSection{"Global", ui.GroupUsage, globalBindings})
 	if cs := m.customHere(); len(cs) > 0 {
 		var ks []binding
 		for _, cc := range cs {
@@ -373,7 +307,7 @@ func (m *Model) helpSections() []helpSection {
 	return secs
 }
 
-// helpPopup opens the keybindings of the screen, grouped.
+// helpPopup opens the keybindings of the focused panel, grouped.
 func (m *Model) helpPopup() {
 	var b strings.Builder
 	for i, s := range m.helpSections() {
@@ -385,8 +319,7 @@ func (m *Model) helpPopup() {
 			fmt.Fprintf(&b, "%s %s\n", lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(fmt.Sprintf("%-10s", showKey(bd.key))), sText.Render(bd.desc))
 		}
 	}
-	title := map[screen]string{scHome: "Keybindings · Home", scGit: "Keybindings · Git"}[m.screen]
-	m.popup = &popup{kind: pkHelp, title: title, body: strings.TrimRight(b.String(), "\n")}
+	m.popup = &popup{kind: pkHelp, title: "Keybindings · " + panelNames[m.focus], body: strings.TrimRight(b.String(), "\n")}
 }
 
 // agentsStatusLine is the dim bottom line of the Agents panel: the tokens of

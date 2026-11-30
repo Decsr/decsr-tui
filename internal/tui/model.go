@@ -25,15 +25,16 @@ import (
 type panelID int
 
 const (
-	pFiles panelID = iota
+	pStatus panelID = iota
+	pAgent
+	pFiles
 	pBranches
 	pCommits
 	pStash
-	pAgent
 	numPanels
 )
 
-var panelNames = [numPanels]string{"Files", "Branches", "Commits", "Stash", "Agents"}
+var panelNames = [numPanels]string{"Status", "Agents", "Files", "Branches", "Commits", "Stash"}
 
 // Options are the command line choices.
 type Options struct {
@@ -94,6 +95,7 @@ type Model struct {
 	store    *agentStore
 	agents   agentsPanel
 	main     mainView
+	status   list // the Status panel is not a list; this one is never moved
 
 	clip      []git.Commit // the cherry-pick clipboard
 	todo      *todoEditor  // the interactive rebase todo editor, when open
@@ -110,10 +112,9 @@ type Model struct {
 	polls   int
 	quit    bool
 
-	screen screen
-	home   homeState
-	note   notice
-	clock  func() time.Time // nil means time.Now; tests set it
+	started bool // the first session list has been handled
+	note    notice
+	clock   func() time.Time // nil means time.Now; tests set it
 }
 
 // New opens the repository at dir.
@@ -125,15 +126,12 @@ func New(dir string, src agent.Source, opts Options) (*Model, error) {
 	if opts.Config.Refresh.GitSeconds <= 0 {
 		opts.Config = config.Default()
 	}
-	m := &Model{repo: repo, src: src, opts: opts, cfg: opts.Config, log: &logBuf{}, showLog: true, focus: pFiles}
+	m := &Model{repo: repo, src: src, opts: opts, cfg: opts.Config, log: &logBuf{}, showLog: true, focus: pStatus}
 	repo.LogFunc = m.log.add
 	m.spin = spinner.New(spinner.WithSpinner(pixelSpinner))
 	m.files = filesPanel{tree: true, collapsed: map[string]bool{}}
 	m.store = newAgentStore(src)
 	m.agents = agentsPanel{follow: true}
-	if opts.Session != "" {
-		m.screen = scGit // --session opens the session in the Agents panel
-	}
 	return m, nil
 }
 
@@ -277,9 +275,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quit {
 		return m, tea.Quit
 	}
-	if m.screen != scGit {
-		return m, cmd
-	}
 	return m, tea.Batch(cmd, m.syncMain())
 }
 
@@ -411,12 +406,21 @@ func isRejected(err error) bool {
 
 // ---- agent ----
 
-// applySessions stores a session list. --session opens the first session
-// whose id starts with the given prefix, once; with the first list it is
-// done, matched or not.
+// applySessions stores a session list and drops the pin of a session that is
+// gone. The first list also decides where the program starts: --session opens
+// the first session whose id starts with the given prefix; else, when a listed
+// session is live and the focus is still on Status with no popup open, the
+// focus goes to Agents with follow on. No later list moves the focus.
 func (m *Model) applySessions(ss []agent.Session) tea.Cmd {
 	m.store.setSessions(ss)
 	m.checkDrill()
+	if _, ok := m.store.session(m.agents.pin); !ok {
+		m.agents.pin = ""
+	}
+	if m.started {
+		return m.syncAgents()
+	}
+	m.started = true
 	if prefix := m.opts.Session; prefix != "" {
 		m.opts.Session = ""
 		for _, s := range ss {
@@ -425,6 +429,15 @@ func (m *Model) applySessions(ss []agent.Session) tea.Cmd {
 			}
 		}
 		m.say(ui.ResultError, "no session starts with "+prefix)
+	}
+	if m.focus == pStatus && m.popup == nil {
+		for _, s := range ss {
+			if s.Live {
+				m.focus = pAgent
+				m.agents.follow = true
+				break
+			}
+		}
 	}
 	return m.syncAgents()
 }
@@ -520,7 +533,7 @@ func (m *Model) logAgentEvents(old, cur agent.Snapshot) {
 
 // syncLists re-finds every list selection after data or filters changed.
 func (m *Model) syncLists() {
-	for p := pFiles; p < numPanels; p++ {
+	for p := pAgent; p < numPanels; p++ {
 		l := m.listOf(p)
 		items := m.items(p, 40)
 		l.sync(items)
@@ -529,6 +542,8 @@ func (m *Model) syncLists() {
 
 func (m *Model) listOf(p panelID) *list {
 	switch p {
+	case pStatus:
+		return &m.status
 	case pFiles:
 		return &m.files.list
 	case pBranches:
@@ -543,7 +558,7 @@ func (m *Model) listOf(p panelID) *list {
 	case pAgent:
 		return m.agents.activeList()
 	}
-	return m.agents.activeList()
+	return &m.status
 }
 
 // items returns the (filtered) rows of a panel; w is the inner width.

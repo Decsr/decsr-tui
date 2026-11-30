@@ -51,7 +51,7 @@ func fit(s string, w int) string {
 
 // withBg draws s on the background c across exactly w cells. A styled segment
 // ends with an SGR reset that would drop the background, so it is applied
-// again after every reset (the way paintBackground does for the whole screen).
+// again after every reset.
 func withBg(s string, c lipgloss.TerminalColor, w int) string {
 	s = fit(s, w)
 	seq, _, ok := strings.Cut(lipgloss.NewStyle().Background(c).Render("x"), "x")

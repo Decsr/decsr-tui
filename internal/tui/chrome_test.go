@@ -50,13 +50,13 @@ func TestFooterEndsWithItsAnchor(t *testing.T) {
 			}
 		}
 	}
-	for _, f := range []string{"1", "2", "3", "4", "5"} {
-		press(m, f)
-		check("git panel "+f, "help")
+	for p := panelID(0); p < numPanels; p++ {
+		press(m, pk(p))
+		check("git panel "+pn(p), "help")
 	}
-	press(m, "5", "enter")
+	press(m, pk(pAgent), "enter")
 	check("agents drill", "help")
-	press(m, "esc", "1", "enter")
+	press(m, "esc", pk(pFiles), "enter")
 	if m.main.stg == nil {
 		t.Fatal("the staging view did not open")
 	}
@@ -65,14 +65,12 @@ func TestFooterEndsWithItsAnchor(t *testing.T) {
 	m.mainFocus = true
 	check("scroll mode", "back")
 	m.mainFocus = false
-	press(m, "3", "i")
+	press(m, pk(pCommits), "i")
 	if m.todo == nil {
 		t.Fatal("the rebase todo did not open")
 	}
 	check("rebase todo", "cancel")
 	press(m, "esc")
-	m.screen = scHome
-	check("home", "help")
 }
 
 func TestHeaderDropsWholeItems(t *testing.T) {
@@ -80,7 +78,7 @@ func TestHeaderDropsWholeItems(t *testing.T) {
 	m.head.Ahead = 2
 	m.state = git.Rebasing
 	m.net = &netOp{name: "fetch", cancel: func() {}}
-	items := []string{"decsr", "G", "main", "REBASING", "fetch", "↑2", "decsr · " + filepath.Base(m.repo.Dir), "claude"}
+	items := []string{"decsr", "main", "REBASING", "fetch", "↑2", "decsr · " + filepath.Base(m.repo.Dir), "claude"}
 	present := func(w int) []bool {
 		resize(m, w, 24)
 		h := ansi.Strip(m.headerLine())
@@ -105,9 +103,7 @@ func TestHeaderDropsWholeItems(t *testing.T) {
 			} else if missing {
 				t.Fatalf("w=%d: item %q present after a missing one: %v", w, items[i], cur)
 			}
-			// below 80 columns the tabs shrink to their keys, which frees room
-			// for items dropped at 80; that step is the one allowed return
-			if prev != nil && !prev[i] && ok && w != 79 {
+			if prev != nil && !prev[i] && ok {
 				t.Fatalf("w=%d: item %q came back", w, items[i])
 			}
 		}

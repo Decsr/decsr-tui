@@ -55,7 +55,7 @@ func TestViewFitsBothThemes(t *testing.T) {
 			commitFile(t, m, "b.txt", "b\n", "two")
 			press(m, "R")
 			pump(m, agentTickMsg{})
-			press(m, "5")
+			press(m, pk(pAgent))
 			checkFits(t, m, "agents tree")
 			press(m, "f", "home", " ")
 			checkFits(t, m, "agents folded")
@@ -68,7 +68,7 @@ func TestViewFitsBothThemes(t *testing.T) {
 			press(m, "[", "enter")
 			checkFits(t, m, "drill main focus")
 			press(m, "esc", "esc")
-			press(m, "1")
+			press(m, pk(pFiles))
 			checkFits(t, m, "files")
 			press(m, "?")
 			checkFits(t, m, "help popup")
@@ -82,9 +82,9 @@ func TestViewFitsBothThemes(t *testing.T) {
 			checkFits(t, m, "staging view")
 			press(m, "a", "j", "v", "j")
 			checkFits(t, m, "staging line mode")
-			press(m, "esc", "2")
+			press(m, "esc", pk(pBranches))
 			checkFits(t, m, "branches")
-			press(m, "3")
+			press(m, pk(pCommits))
 			checkFits(t, m, "commits")
 			press(m, "i")
 			checkFits(t, m, "rebase todo")
@@ -114,7 +114,7 @@ func TestStagingCursorStagesTheRightLine(t *testing.T) {
 	text := strings.Replace(lines(10), "line3\n", "LINE3\n", 1)
 	text = strings.Replace(text, "line6\n", "LINE6\n", 1)
 	writeFile(t, m.repo.Dir, "a.txt", text)
-	press(m, "R", "1", "enter", "a")
+	press(m, "R", pk(pFiles), "enter", "a")
 	s := m.main.stg
 	if s == nil || s.dv == nil || !s.lineMode {
 		t.Fatalf("staging line mode not open: %+v", s)
@@ -155,7 +155,7 @@ func TestStagingRowsDrawTheSelection(t *testing.T) {
 	useTheme(t, ui.ThemeDark)
 	m := newTestModel(t, nil)
 	writeFile(t, m.repo.Dir, "a.txt", strings.Replace(lines(10), "line3\n", "LINE3\n", 1))
-	press(m, "R", "1", "enter", "a", "j", "j")
+	press(m, "R", pk(pFiles), "enter", "a", "j", "j")
 	v := m.main.stg.dv
 	if v.cur != 2 || !v.selOn {
 		t.Fatalf("cursor %d selOn %v", v.cur, v.selOn)
