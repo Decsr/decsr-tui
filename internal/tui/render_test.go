@@ -49,6 +49,22 @@ func TestActivityLinePerKind(t *testing.T) {
 	}
 }
 
+func TestActivityTextDropsTheToolPrefix(t *testing.T) {
+	now := time.Now()
+	read := ansi.Strip(activityLine(agent.Activity{Kind: agent.KindRead, State: agent.StateDone, Tool: "Read", Title: "Read a/b.go"}, now, 60))
+	if !strings.Contains(read, "Read a/b.go") || strings.Contains(read, "Read Read") {
+		t.Errorf("read line %q", read)
+	}
+	edit := ansi.Strip(activityLine(agent.Activity{Kind: agent.KindEdit, State: agent.StateDone, Tool: "Edit", Title: "Edit x.go"}, now, 60))
+	if !strings.Contains(edit, "Edited x.go") || strings.Contains(edit, "Edit x.go") {
+		t.Errorf("edit line %q", edit)
+	}
+	plain := ansi.Strip(activityLine(agent.Activity{Kind: agent.KindRead, State: agent.StateDone, Title: "Read a/b.go"}, now, 60))
+	if !strings.Contains(plain, "Read Read a/b.go") {
+		t.Errorf("no tool: %q", plain)
+	}
+}
+
 func TestActivityMetaCounts(t *testing.T) {
 	plain, _ := actMeta(agent.Activity{Kind: agent.KindEdit, Added: 4, Removed: 2}, time.Now())
 	if plain != "+4 −2" {
@@ -170,11 +186,6 @@ func TestLiveRenderers(t *testing.T) {
 				t.Errorf("step wider than %d: %q", w, ansi.Strip(l))
 			}
 		}
-		for _, l := range liveFileRows(files, w, 3) {
-			if lipgloss.Width(l) > w {
-				t.Errorf("file row wider than %d: %q", w, ansi.Strip(l))
-			}
-		}
 	}
 	if got := len(liveSteps(acts, 40, 6, "", now)); got != 6 {
 		t.Errorf("liveSteps rows = %d", got)
@@ -185,30 +196,6 @@ func TestLiveRenderers(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("running line %q lacks %q", line, want)
 		}
-	}
-}
-
-func TestOutChangesPane(t *testing.T) {
-	f := twoHunkDiff()
-	files := []git.FileDiff{f, {Path: "b.go", Hunks: f.Hunks[:1]}}
-	v := newDiffView(files[0])
-	for _, w := range []int{30, 80} {
-		for _, l := range outChangesPane(files, 0, v, true, w, 14, true) {
-			if lipgloss.Width(l) > w {
-				t.Errorf("changes line wider than %d: %q", w, ansi.Strip(l))
-			}
-		}
-	}
-	if out := outChangesPane(nil, 0, nil, true, 40, 5, false); !strings.Contains(ansi.Strip(strings.Join(out, "\n")), "No file changes yet") {
-		t.Errorf("empty running pane: %q", out)
-	}
-	old := newDiffView(files[0])
-	old.cur, old.hx = 3, 2
-	if m := mergeOutDiff(old, files[0], nil); m.cur != 3 || m.hx != 2 {
-		t.Errorf("merge lost the cursor: %+v", m)
-	}
-	if m := mergeOutDiff(old, files[1], nil); m.cur != 0 {
-		t.Errorf("merge kept the cursor on another file")
 	}
 }
 

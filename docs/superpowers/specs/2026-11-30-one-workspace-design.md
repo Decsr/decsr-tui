@@ -231,13 +231,16 @@ Agents.
 
 **Level 0, the tree.**
 
-- Every session of every worktree of the repository, newest first. A session
-  row is that session's root node. Its subagents are nested under it with tree
-  lines, nested ones deeper.
+- Every session of every worktree of the repository. Live sessions come first,
+  the one that started last on top; the others follow, last updated first. The
+  order of live sessions does not change while they work, so rows do not jump.
+  A session row is that session's root node. Its subagents are nested under it
+  with tree lines, nested ones deeper.
 - Session row: fold mark (`▾`/`▸`), live dot (`●` live, `○` idle), runner
   glyph, title, branch chip when the session belongs to another worktree,
   tokens, age.
-- Node row: tree line, status glyph (a spinner while running), label, tokens.
+- Node row: tree line, status glyph (a spinner while running), label, then its
+  short description dim when there is room, tokens.
 - A live session starts unfolded when it first appears; an idle one starts
   folded. A fold the user made sticks.
 - `space` folds or unfolds, `enter` opens the selected node, `f` toggles
@@ -253,10 +256,11 @@ Agents.
 **Level 1, one node.** Title `2 Agents › <label>`, tabs `Steps | Files`
 (`[` and `]`).
 
-- **Steps**: the node's own thread, newest at the bottom, in today's step rows.
-  A subagent step is one row; `enter` on it opens that node. Main pane: the
-  selected step in full (a message as Markdown, a command with its output, an
-  edit as a diff, a subagent with its summary).
+- **Steps**: the node's own thread, newest at the bottom, in today's step rows;
+  the cursor starts on the newest. A subagent step is one row; `enter` on it
+  opens that node. Main pane, with follow off: the selected step in full (a
+  message as Markdown, a command with its output, an edit as a diff, a subagent
+  with its summary).
 - **Files**: the files the node edited with `+n −n`, built from the transcript.
   A session row covers its subagents; a subagent lists only its own. Main pane:
   the node's diff of the selected file.
@@ -265,11 +269,13 @@ Agents.
 
 **Follow.**
 
-- `f` in Agents turns it on or off. Any move the user makes turns it off.
+- `f` in Agents turns it on or off. Any move the user makes turns it off, and
+  so does folding a session.
 - While on, the selection stays on the newest running node across every live
   session, other worktrees included, and unfolds its session.
-- Inside a node's Steps the newest step stays selected and the main pane tails
-  the live text.
+- Inside a node's Steps the newest step stays selected and the main pane shows
+  the node's live view, which tails the live text. Follow stays on that node;
+  it does not leave it for a newer one.
 - Follow never moves focus. Only the Agents selection and the header strip
   move.
 
@@ -278,7 +284,14 @@ Agents.
 - One session store in the model: the session list, the open trackers and the
   fold state.
 - A tracker is open for every live session, every unfolded session and the
-  selected one. It is closed when a session leaves all three sets.
+  selected one. It is closed when a session leaves all three sets. A moved
+  cursor opens the tracker of the newly selected session at the next poll;
+  `space` and `enter` open it at once.
+- A session missing from one refresh of the list keeps its place and its state
+  until the next refresh, and a refresh that fails keeps the list as it is, so
+  a read error does not undo a fold or close a drill.
+- A notice about a session (`subagent Explore started`, `claude finished`)
+  names the session.
 - Trackers are polled every `refresh.agentMillis`, whatever panel has focus.
 - The session list is refreshed on today's schedule. `Sessions(dir)` is called
   once per worktree directory of the repository.
@@ -348,7 +361,9 @@ time or by author.
 ### 11. Startup, config, flags
 
 - With a live session, or with `--session <id>`, the program starts in Agents
-  on that session with follow on. Otherwise it starts in Status.
+  on that session, with follow on when it is live. Otherwise it starts in
+  Status. A `--session` prefix that matches no session says so in the notice
+  line and is then forgotten.
 - No new config key and no new flag. The `customCommands` contexts keep
   working; `agent` means the Agents panel.
 
@@ -441,6 +456,11 @@ To be run again on the finished diff.
 - A session started in a subdirectory of the repository is not listed.
 - A session of another worktree shows its steps and its own files, but the git
   panels and the file marks describe the open worktree only.
+- A drill into a node with thousands of steps draws every step row on each
+  update, as the old Agent panel did; it is slower there than elsewhere.
+- Follow looks at every live session. With two live sessions, opening the
+  older one with `--session` turns follow on and the selection then moves to
+  the newer one; `f` stops that.
 - A click on the panel strip does nothing. From the strip, a panel is reached
   with its number key, and `esc` leaves a zoomed main pane.
 - `+` and `_` are built-in keys now. A custom command bound to one of them

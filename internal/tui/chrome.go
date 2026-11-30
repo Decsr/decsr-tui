@@ -21,20 +21,17 @@ type screen int
 const (
 	scHome screen = iota
 	scGit
-	scWatch
 )
 
-var screenInfo = [...]struct{ key, name string }{scHome: {"H", "Home"}, scGit: {"G", "Git"}, scWatch: {"W", "Watch"}}
+var screenInfo = [...]struct{ key, name string }{scHome: {"H", "Home"}, scGit: {"G", "Git"}}
 
-// screenKey handles the keys that switch screen: H, G and W. G is also "go
+// screenKey handles the keys that switch screen: H and G. G is also "go
 // to the bottom" of a list, so on the Git screen it stays with the list.
 func (m *Model) screenKey(k string) (tea.Cmd, bool) {
 	switch k {
 	case "H":
 		m.screen = scHome
 		return nil, true
-	case "W":
-		return m.goWatch(), true
 	case "G":
 		if m.screen != scGit {
 			m.screen = scGit
@@ -89,7 +86,7 @@ func (m *Model) noticeLine() string {
 
 // ---- header ----
 
-// tabs are the screen tabs: "H Home  G Git  W Watch", the active one a filled
+// tabs are the screen tabs: "H Home  G Git", the active one a filled
 // pill (in brackets when there are no colours); compact is just the keys.
 func (m *Model) tabs(compact bool) string {
 	var parts []string
@@ -197,7 +194,7 @@ func (m *Model) stripGlyph(n wnode) string {
 func (m *Model) stripChips() ([]string, string) {
 	wide := m.w >= 110
 	var parts []string
-	for _, n := range m.wnodes() {
+	for _, n := range m.stripNodes() {
 		tokens := "—"
 		if t := promptTokens(n.usage) + int(n.usage.Output); t > 0 {
 			tokens = tokCompact(t)
@@ -255,11 +252,13 @@ func (m *Model) agentStrip(w int) string {
 
 // ---- status line ----
 
-// statusLine is decsr's status bar: on Home and Git the repo or network state
-// and the last line of the command log; on Watch the tokens and the cost.
+// statusLine is decsr's status bar: the repo or network state and the last line of
+// the command log.
 func (m *Model) statusLine() string {
-	if m.screen == scWatch {
-		return m.watchStatusLine()
+	if m.screen == scGit && m.focus == pAgent {
+		if _, ok := m.agentSel(); ok {
+			return m.agentsStatusLine()
+		}
 	}
 	state := "idle"
 	switch {
@@ -322,19 +321,13 @@ func (m *Model) hintList() []ui.Hint {
 	switch {
 	case m.screen == scHome:
 		hs = []ui.Hint{{Key: "↑↓", Label: "move"}, {Key: "←→", Label: "list"}, {Key: "enter", Label: "open"},
-			{Key: "W", Label: "watch"}, {Key: "G", Label: "git"}, {Key: "q", Label: "quit"}, {Key: "?", Label: "help"}}
-	case m.screen == scWatch && m.watch.overlay != nil:
-		hs = []ui.Hint{{Key: "j/k", Label: "scroll"}, {Key: "pgdn", Label: "page"}, {Key: "esc", Label: "close"}}
-	case m.screen == scWatch:
-		hs = []ui.Hint{{Key: "↑↓", Label: "node"}, {Key: "←→", Label: "parent/child"}, {Key: "[ ]", Label: "step"},
-			{Key: "enter", Label: "detail"}, {Key: "space", Label: "expand"}, {Key: "f", Label: "follow"}, {Key: "v", Label: "live"},
-			{Key: "n p", Label: "file"}, {Key: "H", Label: "home"}, {Key: "G", Label: "git"}, {Key: "q", Label: "quit"}, {Key: "?", Label: "help"}}
+			{Key: "G", Label: "git"}, {Key: "q", Label: "quit"}, {Key: "?", Label: "help"}}
 	default:
 		for _, b := range m.bindings() {
 			hs = append(hs, ui.Hint{Key: showKey(b.key), Label: b.desc})
 		}
 		if !m.modal() && !m.mainFocus {
-			hs = append(hs, ui.Hint{Key: "H", Label: "home"}, ui.Hint{Key: "W", Label: "watch"}, ui.Hint{Key: "+", Label: "mode"},
+			hs = append(hs, ui.Hint{Key: "H", Label: "home"}, ui.Hint{Key: "+", Label: "mode"},
 				ui.Hint{Key: "q", Label: "quit"}, ui.Hint{Key: "?", Label: "help"})
 		}
 	}
@@ -356,24 +349,14 @@ type helpSection struct {
 	keys  []binding
 }
 
-var screenBindings = []binding{{"H", "Home"}, {"G", "Git (from Home and Watch)"}, {"W", "Watch the session"}}
+var screenBindings = []binding{{"H", "Home"}, {"G", "Git (from Home)"}}
 
 func (m *Model) helpSections() []helpSection {
 	switch m.screen {
 	case scHome:
 		return []helpSection{
 			{"Home", ui.GroupSession, []binding{{"↑↓ j k", "move in the list"}, {"← → tab", "switch between sessions and menu"},
-				{"home end", "first / last row"}, {"enter", "open the session in Watch / run the menu row"}, {"w g", "Watch, Git"}}},
-			{"Screens", ui.GroupRun, screenBindings},
-			{"General", ui.GroupUsage, []binding{{"R", "refresh"}, {"?", "help"}, {"q", "quit"}}},
-		}
-	case scWatch:
-		return []helpSection{
-			{"Nodes", ui.GroupAgents, []binding{{"↑↓ j k", "previous / next node (graph and feed move together)"}, {"←", "parent node"},
-				{"→", "first child node"}, {"home end", "root / last node"}, {"f", "follow the newest node and step"}, {"space", "expand the card"}}},
-			{"Steps", ui.GroupSession, []binding{{"[ ]", "older / newer step of the node"}, {"enter", "full detail of the step"}}},
-			{"Live pane", ui.GroupProject, []binding{{"v", "hide / show the live pane"}, {"n p", "next / previous changed file"},
-				{"pgup pgdn", "scroll the diff"}}},
+				{"home end", "first / last row"}, {"enter", "open the session in Agents / run the menu row"}, {"a g", "Agents, Git"}}},
 			{"Screens", ui.GroupRun, screenBindings},
 			{"General", ui.GroupUsage, []binding{{"R", "refresh"}, {"?", "help"}, {"q", "quit"}}},
 		}
@@ -402,6 +385,48 @@ func (m *Model) helpPopup() {
 			fmt.Fprintf(&b, "%s %s\n", lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(fmt.Sprintf("%-10s", showKey(bd.key))), sText.Render(bd.desc))
 		}
 	}
-	title := map[screen]string{scHome: "Keybindings · Home", scGit: "Keybindings · Git", scWatch: "Keybindings · Watch"}[m.screen]
+	title := map[screen]string{scHome: "Keybindings · Home", scGit: "Keybindings · Git"}[m.screen]
 	m.popup = &popup{kind: pkHelp, title: title, body: strings.TrimRight(b.String(), "\n")}
+}
+
+// agentsStatusLine is the dim bottom line of the Agents panel: the tokens of
+// the session per runner and the estimated cost, as decsr's Workspace status
+// bar shows them.
+func (m *Model) agentsStatusLine() string {
+	nodes := m.stripNodes()
+	var tok int
+	for _, n := range nodes {
+		tok += promptTokens(n.usage) + int(n.usage.Output)
+	}
+	root := nodes[0]
+	runner := lipgloss.NewStyle().Foreground(runnerColor(root.runner)).Render(runnerGlyph(root.runner, iconsUnicode) + " " + root.runner)
+	run := 0
+	for _, n := range nodes {
+		if n.running() {
+			run++
+		}
+	}
+	segs := []string{runner + sDim.Render(" "+tokCompact(tok)+" tok")}
+	segs = append(segs, sDim.Render(plural(len(nodes), "node", "nodes")))
+	if run > 0 {
+		segs = append(segs, lipgloss.NewStyle().Foreground(ui.Accent).Render(m.spinFrame()+" "+plural(run, "running", "running")))
+	}
+	usd, priced, unknown := sessionCost(m.cfg, nodes)
+	switch {
+	case priced && unknown:
+		segs = append(segs, sDim.Render("~≥ "+usdLabel(usd)+" est."))
+	case priced:
+		segs = append(segs, sDim.Render("~"+usdLabel(usd)+" est."))
+	case tok > 0:
+		segs = append(segs, sDim.Render("tokens only"))
+	}
+	line := "  " + segs[0]
+	for _, s := range segs[1:] {
+		next := line + sDim.Render("  ·  ") + s
+		if lenW(next) > m.w {
+			break
+		}
+		line = next
+	}
+	return ansi.Truncate(line, m.w, "")
 }

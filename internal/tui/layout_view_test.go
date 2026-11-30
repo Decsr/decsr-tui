@@ -91,7 +91,7 @@ func TestTitleRows(t *testing.T) {
 	m := workspaceModel(t)
 	resize(m, 80, 24)
 	v := plain(m)
-	for _, want := range []string{"2 Branches · main", "3 Commits · " + m.commits.commits[0].Short, "4 Stash · 0", "5 Agent · ● live"} {
+	for _, want := range []string{"2 Branches · main", "3 Commits · " + m.commits.commits[0].Short, "4 Stash · 0", "5 Agents · ● live"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("missing %q in\n%s", want, v)
 		}
@@ -165,7 +165,7 @@ func TestTooSmall(t *testing.T) {
 	}
 	sizes := [][2]int{{29, 7}, {30, 7}, {29, 8}}
 	for _, sz := range sizes {
-		for _, scr := range []screen{scGit, scHome, scWatch} {
+		for _, scr := range []screen{scGit, scHome} {
 			m.screen = scr
 			resize(m, sz[0], sz[1])
 			check(fmt.Sprint("screen ", scr), sz)

@@ -33,7 +33,7 @@ const (
 	numPanels
 )
 
-var panelNames = [numPanels]string{"Files", "Branches", "Commits", "Stash", "Agent"}
+var panelNames = [numPanels]string{"Files", "Branches", "Commits", "Stash", "Agents"}
 
 // Options are the command line choices.
 type Options struct {
@@ -91,7 +91,8 @@ type Model struct {
 	branches branchesPanel
 	commits  commitsPanel
 	stashes  stashPanel
-	agent    agentPanel
+	store    *agentStore
+	agents   agentsPanel
 	main     mainView
 
 	clip      []git.Commit // the cherry-pick clipboard
@@ -109,13 +110,10 @@ type Model struct {
 	polls   int
 	quit    bool
 
-	screen   screen
-	home     homeState
-	watch    watchState
-	note     notice
-	clock    func() time.Time // nil means time.Now; tests set it
-	counts   map[string]nodeCount
-	counting bool
+	screen screen
+	home   homeState
+	note   notice
+	clock  func() time.Time // nil means time.Now; tests set it
 }
 
 // New opens the repository at dir.
@@ -131,10 +129,10 @@ func New(dir string, src agent.Source, opts Options) (*Model, error) {
 	repo.LogFunc = m.log.add
 	m.spin = spinner.New(spinner.WithSpinner(pixelSpinner))
 	m.files = filesPanel{tree: true, collapsed: map[string]bool{}}
-	m.agent = agentPanel{expanded: map[string]bool{}, follow: true}
-	m.watch = newWatchState("", false, false)
+	m.store = newAgentStore(src)
+	m.agents = agentsPanel{follow: true}
 	if opts.Session != "" {
-		m.screen = scWatch // --session opens Watch directly
+		m.screen = scGit // --session opens the session in the Agents panel
 	}
 	return m, nil
 }
@@ -158,9 +156,13 @@ type (
 		worktrees []git.Worktree
 		err       error
 	}
-	sessionsMsg struct{ sessions []agent.Session }
-	agentMsg    struct {
+	sessionsMsg struct {
+		sessions []agent.Session
+		err      error // the source could not list them
+	}
+	agentMsg struct {
 		id      string
+		gen     int // the number of the open that produced it
 		changed bool
 		snap    agent.Snapshot
 		err     error
@@ -242,8 +244,8 @@ func (m *Model) loadCmd(full bool) tea.Cmd {
 func (m *Model) sessionsCmd() tea.Cmd {
 	src, dir := m.src, m.repo.Dir
 	return func() tea.Msg {
-		ss, _ := src.Sessions(dir)
-		return sessionsMsg{ss}
+		ss, err := src.Sessions(dir)
+		return sessionsMsg{ss, err}
 	}
 }
 
@@ -298,20 +300,20 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case statusTickMsg:
 		return tea.Batch(m.loadCmd(false), m.tickStatus(), m.sessionsEvery())
 	case agentTickMsg:
-		return tea.Batch(m.agentPollCmd(), m.tickAgent())
+		return tea.Batch(m.syncAgents(), m.tickAgent())
 	case spinTickMsg:
 		m.frame++
-		if m.agentRunning() {
+		if m.store.running() {
 			return tickSpin()
 		}
 		m.spinning = false
 	case dataMsg:
 		return m.applyData(msg)
 	case sessionsMsg:
-		m.applySessions(msg.sessions)
-		return m.countsCmd(msg.sessions)
-	case countsMsg:
-		m.applyCounts(msg.counts)
+		if msg.err != nil { // keep the list we have
+			return nil
+		}
+		return m.applySessions(msg.sessions)
 	case agentMsg:
 		return m.applyAgent(msg)
 	case customDoneMsg:
@@ -323,9 +325,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case mainMsg:
 		if msg.seq == m.main.seq {
 			m.main.apply(msg.ident, msg.ver, msg.secs)
-			if msg.ident == "changes" {
-				m.syncChanges()
-			}
 		}
 	case actionMsg:
 		if msg.err != nil {
@@ -412,92 +411,52 @@ func isRejected(err error) bool {
 
 // ---- agent ----
 
-func (m *Model) applySessions(ss []agent.Session) {
-	a := &m.agent
-	a.sessions = ss
-	if m.opts.Session != "" {
+// applySessions stores a session list. --session opens the first session
+// whose id starts with the given prefix, once; with the first list it is
+// done, matched or not.
+func (m *Model) applySessions(ss []agent.Session) tea.Cmd {
+	m.store.setSessions(ss)
+	m.checkDrill()
+	if prefix := m.opts.Session; prefix != "" {
+		m.opts.Session = ""
 		for _, s := range ss {
-			if strings.HasPrefix(s.ID, m.opts.Session) {
-				m.opts.Session = ""
-				m.focus = pAgent
-				a.openSession(m.src, s)
-				a.open, a.pinned, a.follow = true, true, s.Live
-				return
+			if strings.HasPrefix(s.ID, prefix) {
+				return m.openAgents(s)
 			}
 		}
+		m.say(ui.ResultError, "no session starts with "+prefix)
 	}
-	if len(ss) == 0 {
-		return
-	}
-	if a.cur == "" || (!a.open && !a.pinned && ss[0].ID != a.cur) {
-		a.openSession(m.src, ss[0]) // watch the newest session until one is opened
-	}
+	return m.syncAgents()
 }
 
-func (m *Model) agentPollCmd() tea.Cmd {
-	a := &m.agent
-	if a.tracker == nil || a.polling {
-		return nil
-	}
-	a.polling = true
-	tr, id := a.tracker, a.cur
-	return func() tea.Msg {
-		changed, err := tr.Poll()
-		return agentMsg{id: id, changed: changed, snap: tr.Snapshot(), err: err}
-	}
-}
-
+// applyAgent stores a poll result of a session tracker: the notices about
+// what changed, the follow selection and the spinner.
 func (m *Model) applyAgent(msg agentMsg) tea.Cmd {
-	a := &m.agent
-	if msg.id != a.cur {
+	before := ""
+	if t := m.store.tracked[msg.id]; t != nil {
+		before = t.err
+	}
+	prev, wasLoaded, ok := m.store.apply(msg)
+	if !ok {
 		return nil
 	}
-	a.polling = false
-	if msg.err != nil {
-		if m.watch.pollErr == "" {
-			m.say(ui.ResultError, "cannot read the session: "+oneLine(msg.err.Error()))
+	cur := m.store.tracked[msg.id].snap
+	if msg.err != nil && before == "" {
+		m.say(ui.ResultError, "cannot read the session: "+oneLine(msg.err.Error()))
+	}
+	if wasLoaded {
+		m.logAgentEvents(prev, cur)
+		if snapRunning(prev) && !snapRunning(cur) {
+			m.say(ui.ResultOK, m.sessionWord(cur.Session)+" finished"+sessionTag(cur.Session))
 		}
-		m.watch.pollErr = oneLine(msg.err.Error())
-	} else {
-		m.watch.pollErr = ""
 	}
-	was := m.agentRunning()
-	if a.loaded {
-		m.logAgentEvents(a.snap, msg.snap)
-	}
-	a.loaded = true
-	a.snap = msg.snap
-	m.refreshWatch()
-	if was && !m.agentRunning() {
-		m.say(ui.ResultOK, m.sessionWord()+" finished")
-	}
-	if a.follow && a.open && !a.changes {
-		a.toEnd = true
-	}
-	if !m.spinning && m.agentRunning() {
+	m.checkDrill()
+	m.followAgents()
+	if !m.spinning && m.store.running() {
 		m.spinning = true
 		return tickSpin()
 	}
 	return nil
-}
-
-// / agentRunning reports whether the watched session has an activity in
-// progress: its spinner shows in the header and in the tree and live view.
-func (m *Model) agentRunning() bool {
-	a := &m.agent
-	for _, x := range a.snap.Activities {
-		if x.State == agent.StateRunning {
-			return true
-		}
-	}
-	for _, s := range a.snap.Subagents {
-		for _, x := range s.Activities {
-			if x.State == agent.StateRunning {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // switchRepo re-opens the repository at dir (a worktree) and reloads everything.
@@ -514,13 +473,21 @@ func (m *Model) switchRepo(dir string) tea.Cmd {
 	m.branches = branchesPanel{}
 	m.commits = commitsPanel{}
 	m.stashes = stashPanel{}
-	m.agent = agentPanel{expanded: map[string]bool{}, follow: true}
-	m.watch = newWatchState("", false, m.watch.hideLive)
-	m.counts = nil
+	m.store = newAgentStore(m.src)
+	m.agents = agentsPanel{follow: true}
 	m.main = mainView{}
 	m.focus, m.mainFocus = pFiles, false
 	m.log.add("switched to worktree " + repo.Dir)
 	return m.startup()
+}
+
+// sessionTag names the session a notice comes from: " · title", cut to 30 cells.
+func sessionTag(s agent.Session) string {
+	t := truncateOneLine(oneLine(sanitizeText(s.Title)), 30)
+	if t == "" {
+		return ""
+	}
+	return " · " + t
 }
 
 func (m *Model) logAgentEvents(old, cur agent.Snapshot) {
@@ -533,17 +500,18 @@ func (m *Model) logAgentEvents(old, cur agent.Snapshot) {
 		if name == "" {
 			name = s.ID
 		}
+		name = oneLine(sanitizeText(name))
 		prev, ok := seen[s.ID]
 		switch {
 		case !ok:
 			m.log.add("subagent " + name + " started")
-			m.say(ui.ResultInfo, "subagent "+name+" started")
+			m.say(ui.ResultInfo, "subagent "+name+" started"+sessionTag(cur.Session))
 			if s.Finished {
 				m.log.add("subagent " + name + " finished")
 			}
 		case !prev.Finished && s.Finished:
 			m.log.add("subagent " + name + " finished")
-			m.say(ui.ResultOK, "subagent "+name+" finished")
+			m.say(ui.ResultOK, "subagent "+name+" finished"+sessionTag(cur.Session))
 		}
 	}
 }
@@ -555,12 +523,6 @@ func (m *Model) syncLists() {
 	for p := pFiles; p < numPanels; p++ {
 		l := m.listOf(p)
 		items := m.items(p, 40)
-		if p == pAgent && m.agent.open && m.agent.toEnd {
-			if len(items) > 0 {
-				l.cur, l.key = len(items)-1, items[len(items)-1].key
-			}
-			m.agent.toEnd = false
-		}
 		l.sync(items)
 	}
 }
@@ -579,12 +541,9 @@ func (m *Model) listOf(p panelID) *list {
 	case pStash:
 		return &m.stashes.list
 	case pAgent:
-		if m.agent.open {
-			return &m.agent.tree
-		}
-		return &m.agent.sessList
+		return m.agents.activeList()
 	}
-	return &m.agent.sessList
+	return m.agents.activeList()
 }
 
 // items returns the (filtered) rows of a panel; w is the inner width.
@@ -616,9 +575,9 @@ func (m *Model) confirm(title, body string, yes func() tea.Cmd) {
 	m.popup = &popup{kind: pkConfirm, title: title, body: body, yes: yes}
 }
 
-// sessionWord names the watched session's runner for a notice.
-func (m *Model) sessionWord() string {
-	if r := m.agent.snap.Session.Runner; r != "" {
+// sessionWord names the runner of session s for a notice.
+func (m *Model) sessionWord(s agent.Session) string {
+	if r := s.Runner; r != "" {
 		return r
 	}
 	return m.src.Name()

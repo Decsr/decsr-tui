@@ -78,20 +78,17 @@ func splitRow(left, right string, w int) string {
 	return left + strings.Repeat(" ", max(w-lenW(left)-rw, 0)) + right
 }
 
-// textLines wraps plain text to w cells, one Text-coloured line per row; a
-// line that carries its own colours is left as it is.
+// textLines wraps text to w cells, one Text-coloured line per row. Escape
+// sequences in the text are removed.
 func textLines(text string, w int) []string {
 	var out []string
-	for _, l := range strings.Split(strings.TrimRight(expandTabs(text), "\n"), "\n") {
+	for _, l := range strings.Split(strings.TrimRight(expandTabs(sanitizeText(text)), "\n"), "\n") {
 		if l == "" {
 			out = append(out, "")
 			continue
 		}
 		for _, p := range strings.Split(ansi.Wrap(l, max(w, 1), ""), "\n") {
-			if !strings.ContainsRune(p, '\x1b') {
-				p = sText.Render(p)
-			}
-			out = append(out, p)
+			out = append(out, sText.Render(p))
 		}
 	}
 	return out

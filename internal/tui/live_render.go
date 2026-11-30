@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
-	"github.com/Decsr/decsr-tui/internal/git"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
@@ -201,95 +200,83 @@ func liveSteps(acts []agent.Activity, w, rows int, spin string, now time.Time) [
 	return out[:max(rows, 0)]
 }
 
-// liveFileRows is the changed files as "path +a −r" rows of w cells.
-func liveFileRows(files []liveFile, w, rows int) []string {
-	dim := lipgloss.NewStyle().Foreground(ui.Muted)
-	out := make([]string, 0, rows)
-	if len(files) == 0 {
-		out = append(out, dim.Render("no file changes yet"))
-	}
-	for i, f := range files {
-		if i == rows {
-			break
+// ctxRow is "ctx 18k / 200k ███░░░ 9%  ·  ~$0.42 est.": the context meter
+// (only when the window of the model is known) and the estimated cost (only
+// when a price is known). "" when there is neither.
+func (m *Model) ctxRow(n wnode, w int) string {
+	var parts []string
+	if ctx := n.usage.Context; ctx > 0 {
+		lim := ctxLimit(n.model, ctx)
+		s := "ctx " + tokCompact(int(ctx))
+		if lim > 0 {
+			s += " / " + tokCompact(int(lim))
+			mw := min(max(w-ansi.StringWidth(s)-24, 6), 14)
+			parts = append(parts, sDim.Render(s)+" "+ui.Meter(float64(ctx)/float64(lim), mw))
+		} else {
+			parts = append(parts, sDim.Render(s))
 		}
-		if i == rows-1 && len(files) > rows {
-			out = append(out, dim.Render(fmt.Sprintf("+%d more", len(files)-i)))
-			break
-		}
-		counts := ""
-		if f.added+f.removed > 0 {
-			counts = diffCounts(f.added, f.removed)
-		}
-		cw := ansi.StringWidth(diffCountsPlain(f.added, f.removed))
-		if counts == "" {
-			cw = 0
-		}
-		name := tailPath(f.path, max(w-cw-1, 4))
-		gap := max(w-ansi.StringWidth(name)-cw, 1)
-		out = append(out, lipgloss.NewStyle().Foreground(ui.Text).Render(name)+strings.Repeat(" ", gap)+counts)
 	}
-	for len(out) < rows {
-		out = append(out, "")
+	if usd, ok := nodeCost(m.cfg, n); ok && usd > 0 {
+		parts = append(parts, sDim.Render("~"+usdLabel(usd)+" est."))
 	}
-	for i := range out {
-		out[i] = ansi.Truncate(out[i], w, "")
-	}
-	return out
+	return strings.Join(parts, sDim.Render("  ·  "))
 }
 
-// ── Changes pane ─────────────────────────────────────────────────────────────
-
-// mergeOutDiff is the view for a new diff f: the cursor and the scroll of old
-// stay when it shows the same file. A failed reload keeps the old view.
-func mergeOutDiff(old *diffView, f git.FileDiff, err error) *diffView {
-	if err != nil {
-		if old != nil && len(old.rows) > 0 {
-			return old
-		}
-		return &diffView{err: oneLine(err.Error())}
+// runLine is the running line of a node cut to w cells.
+func (m *Model) runLine(n wnode, w int) string {
+	st := agent.StateRunning
+	switch n.state {
+	case "done", "idle":
+		st = agent.StateDone
+	case "failed":
+		st = agent.StateFailed
 	}
-	v := newDiffView(f)
-	if old != nil && old.file.Path == f.Path {
-		v.hx, v.cur, v.top = old.hx, old.cur, old.top
+	r := liveRun{State: st, Runner: n.runner, Model: n.model, Started: n.started, Usage: n.usage, Estimated: n.running()}
+	if !n.running() {
+		r.Ended = n.last
 	}
-	v.cur = max(min(v.cur, len(v.rows)-1), 0)
-	return v
+	return ansi.Truncate(runningLine(r, m.spinFrame(), m.now()), max(w, 1), "…")
 }
 
-// outChangesPane is the changes pane: a label row, the file list, a rule with
-// the file path and the unified diff of the selected file (files[sel], shown
-// by v); rows lines of w cells.
-func outChangesPane(files []git.FileDiff, sel int, v *diffView, running bool, w, rows int, focused bool) []string {
-	dim := lipgloss.NewStyle().Foreground(ui.Muted)
-	label := "Changes"
-	if len(files) > 0 {
-		var a, r int
-		for _, f := range files {
-			fa, fr := fileCounts(f)
-			a, r = a+fa, r+fr
+// nodeSteps is the timeline of a node, rows lines of w cells: text and steps
+// in order, the newest at the bottom. A thinking step shows "thinking…", with
+// the pixel spinner while it is the last thing a running node does. Only the
+// newest items that fill rows lines are drawn.
+func (m *Model) nodeSteps(n wnode, w, rows int) []string {
+	now, spin := m.now(), m.spinFrame()
+	dm := lipgloss.NewStyle().Foreground(ui.Muted)
+	txt := lipgloss.NewStyle().Foreground(ui.Text)
+	items := liveTimeline(n.acts)
+	if len(items) == 0 {
+		return exact([]string{dm.Render("waiting for the first output…")}, w, rows)
+	}
+	var lines []string // the newest lines, in order
+	accent := lipgloss.NewStyle().Foreground(ui.Accent)
+	for i := len(items) - 1; i >= 0 && len(lines) < rows; i-- {
+		it := items[i]
+		last := i == len(items)-1
+		var part []string
+		switch {
+		case it.act == nil:
+			for _, l := range strings.Split(ansi.Wrap(it.text, max(w-2, 1), ""), "\n") {
+				part = append(part, "  "+txt.Render(l))
+			}
+		case it.act.Kind == agent.KindThinking:
+			g := actGlyph(it.act.Kind)
+			if last && n.running() {
+				g = accent.Render(spin)
+				part = append(part, "  "+g+dm.Render(" thinking…"))
+			} else {
+				part = append(part, "  "+dm.Render(g+" thinking…"))
+			}
+		default:
+			l := activityLine(*it.act, now, max(w-2, 3))
+			if it.act.State == agent.StateRunning {
+				l = strings.Replace(l, actGlyph(it.act.Kind), accent.Render(spin), 1)
+			}
+			part = append(part, "  "+l)
 		}
-		label += fmt.Sprintf(" · %d %s %s", len(files), pluralize(len(files), "file", "files"), diffCountsPlain(a, r))
+		lines = append(part, lines...)
 	}
-	out := []string{ui.PaneLabel(label, focused, w)}
-	msg := func(s string) []string { return append(out, "  "+dim.Render(truncateOneLine(s, max(w-4, 1)))) }
-	switch {
-	case v != nil && v.err != "":
-		return msg("! " + v.err)
-	case len(files) == 0 && running:
-		return msg("No file changes yet.")
-	case len(files) == 0:
-		return msg("No changes in this session.")
-	case v == nil:
-		return msg("loading…")
-	}
-	body := rows - 1
-	fl := min(len(files), max(body/3, 1))
-	out = append(out, diffFileList(files, sel, w, fl)...)
-	if rest := body - fl - 1; rest >= 1 {
-		rule := fmt.Sprintf(" %s ", truncateOneLine(v.file.Path, max(w-8, 4)))
-		out = append(out, lipgloss.NewStyle().Foreground(ui.Border).Render("──")+dim.Render(rule)+
-			lipgloss.NewStyle().Foreground(ui.Border).Render(strings.Repeat("─", max(w-2-ansi.StringWidth(rule), 0))))
-		out = append(out, v.render(w, rest)...)
-	}
-	return out
+	return exact(lines[max(len(lines)-rows, 0):], w, rows)
 }
