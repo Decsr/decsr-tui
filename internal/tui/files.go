@@ -72,6 +72,7 @@ func statusLetters(f *git.File) (string, string) {
 }
 
 func fileRow(f *git.File, indent, name string) item {
+	name = oneLine(sanitizeText(name))
 	x, y := statusLetters(f)
 	plain := indent + x + y + " " + name
 	xs, ys := x, y
@@ -124,7 +125,8 @@ func (m *Model) filesItems(w int) []item {
 			if p.collapsed[k.path] {
 				mark = "▸ "
 			}
-			out = append(out, item{key: "/" + k.path, plain: ind + mark + k.name + "/", styled: ind + sBlue.Render(mark+k.name+"/")})
+			dir := oneLine(sanitizeText(k.name))
+			out = append(out, item{key: "/" + k.path, plain: ind + mark + dir + "/", styled: ind + sBlue.Render(mark+dir+"/")})
 			if !p.collapsed[k.path] {
 				walk(k, depth+1)
 			}

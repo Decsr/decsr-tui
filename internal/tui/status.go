@@ -19,7 +19,7 @@ func (m *Model) branchName() string {
 	if m.head.Detached {
 		return "(detached)"
 	}
-	return m.head.Branch
+	return oneLine(sanitizeText(m.head.Branch))
 }
 
 // statusRow is the body of the Status panel in at most w cells:
@@ -295,7 +295,7 @@ func renderLogo(w, h int) []string {
 // repoRows are the rows of the Repo block in at most w cells; the FILES row
 // keeps the leading counts that fit whole.
 func (m *Model) repoRows(w int) []string {
-	branch := m.head.Branch
+	branch := oneLine(sanitizeText(m.head.Branch))
 	if m.head.Detached {
 		branch = "(detached)"
 	}

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -183,7 +182,7 @@ func (m *Model) todoLines(w, h int) []string {
 	out := []string{ansi.Truncate(sDim.Render("p pick · r reword · s squash · f fixup · d drop · e edit · ctrl+j/k move · enter start · esc cancel"), w, "…")}
 	for i := t.off; i < len(t.rows) && i < t.off+body; i++ {
 		it := t.rows[i]
-		row := actionStyle[it.Action].Render(fmt.Sprintf("%-6s", it.Action)) + " " + sYellow.Render(shortHash(it.Hash)) + " " + sText.Render(strings.ReplaceAll(it.Subject, "\n", " "))
+		row := actionStyle[it.Action].Render(fmt.Sprintf("%-6s", it.Action)) + " " + sYellow.Render(shortHash(it.Hash)) + " " + sText.Render(oneLine(sanitizeText(it.Subject)))
 		if i == t.cur {
 			out = append(out, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(row, ui.Sel, w-1))
 			continue

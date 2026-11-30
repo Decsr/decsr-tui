@@ -46,8 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The text graph in the main pane.
 
 ### Fixed
-- Escape sequences in session text and in commit rows no longer reach the
-  terminal.
+- Escape sequences and control characters in session text and in text that
+  comes from git (file, branch, tag, stash and worktree names, commit and tag
+  subjects, diff headers, the command log) no longer reach the terminal.
 
 ## [0.4.0] - 2026-11-26
 

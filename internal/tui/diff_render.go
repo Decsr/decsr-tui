@@ -105,7 +105,7 @@ func padRight(s string, w int) string {
 // sanitizeCode makes one line of code safe to print: tabs become four spaces
 // and control characters are dropped.
 func sanitizeCode(s string) string {
-	if !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+	if !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) }) {
 		return s
 	}
 	var b strings.Builder
@@ -113,7 +113,7 @@ func sanitizeCode(s string) string {
 		switch {
 		case r == '\t':
 			b.WriteString("    ")
-		case r < 0x20 || r == 0x7f:
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f):
 		default:
 			b.WriteRune(r)
 		}
@@ -139,7 +139,7 @@ func (v *diffView) render(w, h int) []string {
 		case f.Binary:
 			msg = "Binary file."
 		case f.OrigPath != "":
-			msg = "Renamed from " + f.OrigPath + "."
+			msg = "Renamed from " + oneLine(sanitizeText(f.OrigPath)) + "."
 		}
 		return []string{"  " + lipgloss.NewStyle().Foreground(ui.Muted).Render(ansi.Truncate(msg, max(w-2, 0), "…"))}
 	}

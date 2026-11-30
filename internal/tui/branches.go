@@ -51,7 +51,7 @@ func (m *Model) branchItems(w int) []item {
 		if b.Remote != (m.branches.tab == tabRemotes) || strings.HasSuffix(b.Name, "/HEAD") {
 			continue
 		}
-		mark, name := "  ", b.Name
+		mark, name := "  ", oneLine(sanitizeText(b.Name))
 		styled := name
 		if b.Head {
 			mark = "* "

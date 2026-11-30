@@ -52,7 +52,7 @@ type logBuf struct {
 func (l *logBuf) add(s string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.lines = append(l.lines, s)
+	l.lines = append(l.lines, sanitizeText(s))
 	if len(l.lines) > 200 {
 		l.lines = l.lines[len(l.lines)-200:]
 	}
@@ -808,7 +808,7 @@ func (m *Model) sessionWord(s agent.Session) string {
 	return m.src.Name()
 }
 
-func repoName(r *git.Repo) string { return filepath.Base(r.Dir) }
+func repoName(r *git.Repo) string { return oneLine(sanitizeText(filepath.Base(r.Dir))) }
 
 // defaultEditor picks the editor command: $EDITOR, then $VISUAL, then notepad
 // on Windows, else the first of nano, vi and vim found on the PATH.

@@ -20,15 +20,16 @@ func (m *Model) worktreeItems() []item {
 		if sameDir(w.Path, m.repo.Dir) {
 			mark = "* "
 		}
-		where := w.Branch
+		where := oneLine(sanitizeText(w.Branch))
 		switch {
 		case w.Bare:
 			where = "(bare)"
 		case w.Detached:
 			where = "(detached)"
 		}
-		plain := mark + filepath.Base(w.Path) + " " + where
-		out = append(out, item{key: w.Path, plain: plain, styled: mark + sGreen.Render(filepath.Base(w.Path)) + " " + sDim.Render(where)})
+		base := oneLine(sanitizeText(filepath.Base(w.Path)))
+		plain := mark + base + " " + where
+		out = append(out, item{key: w.Path, plain: plain, styled: mark + sGreen.Render(base) + " " + sDim.Render(where)})
 	}
 	return out
 }

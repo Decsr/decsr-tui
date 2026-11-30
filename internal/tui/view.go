@@ -213,6 +213,7 @@ func (m *Model) mainBox(r rect) string {
 	if o.Title == "" {
 		o.Title = "decsr"
 	}
+	o.Title = oneLine(sanitizeText(o.Title))
 	ih := ui.PanelBodyRows(o, r.h)
 	lines, scrolls := m.mainLines(max(r.w-4, 1), ih)
 	if scrolls {
@@ -293,7 +294,7 @@ func (m *Model) panelSummary(id panelID) string {
 		if m.head.Detached {
 			return "(detached)"
 		}
-		return m.head.Branch
+		return oneLine(sanitizeText(m.head.Branch))
 	case pCommits:
 		for _, c := range m.commits.commits {
 			if c.Hash == m.headHash {

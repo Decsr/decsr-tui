@@ -163,7 +163,7 @@ func fileRule(fd git.FileDiff, w int) string {
 	if !fd.Binary {
 		counts = " " + diffCounts(a, r) + " "
 	}
-	name := " " + tailPath(fd.Path, max(w-lenW(counts)-6, 4)) + " "
+	name := " " + tailPath(oneLine(sanitizeText(fd.Path)), max(w-lenW(counts)-6, 4)) + " "
 	rule := lipgloss.NewStyle().Foreground(ui.Border)
 	fill := max(w-2-lenW(name)-lenW(counts), 0)
 	return rule.Render("──") + sText.Render(name) + rule.Render(strings.Repeat("─", fill)) + counts

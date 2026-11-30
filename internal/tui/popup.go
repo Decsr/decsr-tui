@@ -230,7 +230,7 @@ func (m *Model) popupBox(w, h int) string {
 			body = body[:maxBody]
 		}
 	}
-	return ui.Overlay(p.title, body, hints, pw, p.color())
+	return ui.Overlay(oneLine(sanitizeText(p.title)), body, hints, pw, p.color())
 }
 
 // hardWrapText wraps text to w cells in the Text colour, keeping blank lines.

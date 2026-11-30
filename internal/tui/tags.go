@@ -15,8 +15,9 @@ func (m *Model) tagItems() []item {
 		if len(short) > 7 {
 			short = short[:7]
 		}
-		plain := t.Name + " " + short + " " + t.Subject
-		out = append(out, item{key: t.Name, plain: plain, styled: sYellow.Render(t.Name) + " " + sDim.Render(short) + " " + t.Subject})
+		name, subject := oneLine(sanitizeText(t.Name)), oneLine(sanitizeText(t.Subject))
+		plain := name + " " + short + " " + subject
+		out = append(out, item{key: t.Name, plain: plain, styled: sYellow.Render(name) + " " + sDim.Render(short) + " " + subject})
 	}
 	return out
 }

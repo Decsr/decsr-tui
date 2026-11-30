@@ -35,8 +35,6 @@ agent.
 
 ## Known rough edges
 
-- File, branch, tag and stash names are drawn as git gives them, without
-  removing control characters.
 - A session started in a subdirectory of the repository is not listed.
 
 ## Packaging

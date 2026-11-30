@@ -66,7 +66,7 @@ func (m *Model) noticeLine() string {
 // priority, whole: the first one that does not fit ends the walk. The kept
 // items are drawn in line order.
 func (m *Model) headerLine() string {
-	branch := m.head.Branch
+	branch := oneLine(sanitizeText(m.head.Branch))
 	if m.head.Detached {
 		branch = "(detached)"
 	}
