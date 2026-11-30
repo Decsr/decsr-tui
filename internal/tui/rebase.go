@@ -25,6 +25,10 @@ var todoActions = map[string]string{"p": "pick", "r": "reword", "s": "squash", "
 
 // openTodo opens the editor for the commits from c up to HEAD.
 func (m *Model) openTodo(c git.Commit) tea.Cmd {
+	if !m.repo.InHead(c.Hash) {
+		m.say(ui.ResultInfo, c.Short+" is not in the history of "+m.branchName())
+		return nil
+	}
 	base := "--root"
 	if len(c.Parents) > 0 {
 		base = c.Parents[0]

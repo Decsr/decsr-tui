@@ -268,9 +268,13 @@ func TestResizeKeepsModalUsable(t *testing.T) {
 		keys []string
 		is   func(*Model) bool
 	}{
-		"staging": {[]string{pk(pFiles), "enter"}, func(m *Model) bool { return m.main.stg != nil }},
-		"todo":    {[]string{pk(pCommits), "i"}, func(m *Model) bool { return m.todo != nil }},
-		"help":    {[]string{"?"}, func(m *Model) bool { return m.popup != nil }},
+		"staging":      {[]string{pk(pFiles), "enter"}, func(m *Model) bool { return m.main.stg != nil }},
+		"todo":         {[]string{pk(pCommits), "i"}, func(m *Model) bool { return m.todo != nil }},
+		"help":         {[]string{"?"}, func(m *Model) bool { return m.popup != nil }},
+		"branch drill": {[]string{pk(pBranches), "enter"}, func(m *Model) bool { return m.branches.drill != nil }},
+		"branch drill files": {[]string{pk(pBranches), "enter", "enter"}, func(m *Model) bool {
+			return m.branches.drill != nil && m.branches.drill.sub != nil
+		}},
 	}
 	for name, o := range open {
 		t.Run(name, func(t *testing.T) {

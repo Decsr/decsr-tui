@@ -69,25 +69,38 @@ func (m *Model) bindings() []binding {
 		return []binding{{" ", "stage/unstage"}, {"a", "stage/unstage all"}, {"d", "discard"}, {"enter", "staging view"},
 			{"c", "commit"}, {"A", "amend"}, {"s", "stash"}, {"S", "stash options"}, {"e", "edit"}, {"`", "tree/flat"}}
 	case pBranches:
+		if d := m.branches.drill; d != nil {
+			if d.sub != nil {
+				return []binding{{"enter", "scroll diff"}, {"esc", "back"}}
+			}
+			return []binding{{"enter", "files"}, {"C", "copy"}, {"esc", "back"}}
+		}
 		tabs := binding{"[", "prev tab"}
 		switch m.branches.tab {
 		case tabRemotes:
 			return []binding{{" ", "checkout"}, {"n", "new branch"}, {"d", "delete on remote"}, {"M", "merge into current"},
-				{"r", "rebase onto"}, tabs, {"]", "next tab"}, {"enter", "log"}}
+				{"r", "rebase onto"}, tabs, {"]", "next tab"}, {"enter", "commits"}}
 		case tabTags:
-			return []binding{{"n", "new tag"}, {"d", "delete"}, {"P", "push tag"}, {" ", "checkout"}, tabs, {"]", "next tab"}, {"enter", "scroll"}}
+			return []binding{{"n", "new tag"}, {"d", "delete"}, {"P", "push tag"}, {" ", "checkout"}, tabs, {"]", "next tab"}, {"enter", "commits"}}
 		case tabWorktrees:
 			return []binding{{"n", "add"}, {"d", "remove"}, {" ", "switch to"}, {"p", "prune"}, tabs, {"]", "next tab"}}
 		}
 		return []binding{{" ", "checkout"}, {"n", "new branch"}, {"d", "delete"}, {"R", "rename"}, {"M", "merge into current"},
-			{"r", "rebase onto"}, {"u", "set upstream"}, tabs, {"]", "next tab"}, {"enter", "log"}}
+			{"r", "rebase onto"}, {"u", "set upstream"}, tabs, {"]", "next tab"}, {"enter", "commits"}}
 	case pCommits:
 		if m.commits.sub != nil {
 			return []binding{{"enter", "scroll diff"}, {"esc", "back"}}
 		}
-		return []binding{{"enter", "files"}, {"g", "reset"}, {"A", "amend with staged"}, {"s", "squash"}, {"f", "fixup"},
+		toggle := binding{"ctrl+g", "all branches"}
+		if m.commits.all {
+			toggle.desc = "current branch"
+		}
+		if c, ok := m.selCommit(); ok && !m.commits.inHead[c.Hash] {
+			return []binding{{"enter", "files"}, toggle, {"g", "reset"}, {"C", "copy"}, {"V", "paste"}, {"t", "revert"}, {"esc", "clear copied"}}
+		}
+		return []binding{{"enter", "files"}, toggle, {"g", "reset"}, {"A", "amend with staged"}, {"s", "squash"}, {"f", "fixup"},
 			{"d", "drop"}, {"r", "reword"}, {"ctrl+j", "move down"}, {"ctrl+k", "move up"}, {"e", "edit"}, {"F", "fixup commit"},
-			{"C", "copy"}, {"V", "paste"}, {"t", "revert"}, {"i", "interactive rebase"}, {"ctrl+g", "graph view"}, {"esc", "clear copied"}}
+			{"C", "copy"}, {"V", "paste"}, {"t", "revert"}, {"i", "interactive rebase"}, {"esc", "clear copied"}}
 	case pStash:
 		return []binding{{" ", "apply"}, {"g", "pop"}, {"d", "drop"}}
 	case pAgent:

@@ -81,23 +81,11 @@ type Commit struct {
 	Parents                    []string
 }
 
-// Log returns up to limit commits reachable from ref (HEAD when empty;
-// limit <= 0 means all).
-func (r *Repo) Log(ref string, limit int) ([]Commit, error) {
-	if ref == "" {
-		if !r.hasCommits() {
-			return nil, nil
-		}
-		ref = "HEAD"
-	}
-	args := []string{"log", "--no-color", "--format=%H%x00%h%x00%an%x00%ae%x00%aI%x00%s%x00%D%x00%P%x1e"}
-	if limit > 0 {
-		args = append(args, "-n", strconv.Itoa(limit))
-	}
-	out, err := r.read(append(args, ref, "--")...)
-	if err != nil {
-		return nil, err
-	}
+// logFormat is the record format shared by Log and LogGraph.
+const logFormat = "%H%x00%h%x00%an%x00%ae%x00%aI%x00%s%x00%D%x00%P%x1e"
+
+// parseLog reads the records that logFormat produces.
+func parseLog(out string) []Commit {
 	var commits []Commit
 	for _, rec := range strings.Split(out, "\x1e") {
 		rec = strings.TrimLeft(rec, "\r\n")
@@ -111,23 +99,27 @@ func (r *Repo) Log(ref string, limit int) ([]Commit, error) {
 			Subject: f[5], Refs: f[6], Parents: strings.Fields(f[7]),
 		})
 	}
-	return commits, nil
+	return commits
 }
 
-// GraphLog returns the lines of the all-branches commit graph.
-func (r *Repo) GraphLog(limit int) ([]string, error) {
-	if !r.hasCommits() {
-		return nil, nil
+// Log returns up to limit commits reachable from ref (HEAD when empty;
+// limit <= 0 means all).
+func (r *Repo) Log(ref string, limit int) ([]Commit, error) {
+	if ref == "" {
+		if !r.hasCommits() {
+			return nil, nil
+		}
+		ref = "HEAD"
 	}
-	args := []string{"log", "--graph", "--oneline", "--decorate", "--all", "--color=never"}
+	args := []string{"log", "--no-color", "--format=" + logFormat}
 	if limit > 0 {
 		args = append(args, "-n", strconv.Itoa(limit))
 	}
-	out, err := r.read(args...)
+	out, err := r.read(append(args, ref, "--")...)
 	if err != nil {
 		return nil, err
 	}
-	return strings.Split(strings.TrimRight(out, "\r\n"), "\n"), nil
+	return parseLog(out), nil
 }
 
 // ChangedFile is one file touched by a commit.
@@ -168,6 +160,7 @@ func (r *Repo) CommitFiles(hash string) ([]ChangedFile, error) {
 // ("main", "origin/main"); Short drops the remote name for remote branches.
 type Branch struct {
 	Name, Upstream, Short string
+	Ref                   string // the full ref name, as %(refname) prints it
 	Head                  bool
 	Ahead, Behind         int
 	Remote                bool
@@ -187,7 +180,7 @@ func (r *Repo) Branches() ([]Branch, error) {
 		if len(p) < 6 || strings.HasSuffix(p[1], "/HEAD") {
 			continue
 		}
-		b := Branch{Name: p[2], Short: p[2], Upstream: p[3], Head: p[0] == "*", Remote: strings.HasPrefix(p[1], "refs/remotes/")}
+		b := Branch{Name: p[2], Ref: p[1], Short: p[2], Upstream: p[3], Head: p[0] == "*", Remote: strings.HasPrefix(p[1], "refs/remotes/")}
 		if b.Remote {
 			_, b.Short, _ = strings.Cut(b.Name, "/")
 		}

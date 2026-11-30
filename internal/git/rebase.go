@@ -220,6 +220,9 @@ func (r *Repo) FixupInto(target string) error {
 	if err != nil {
 		return err
 	}
+	if !r.InHead(full) {
+		return fmt.Errorf("fixup: commit %.7s is not on the current branch history", full)
+	}
 	if _, err := r.read("diff", "--cached", "--quiet"); err == nil {
 		return fmt.Errorf("fixup: nothing staged")
 	}
@@ -252,4 +255,10 @@ func (r *Repo) Revert(hash string) error { return r.write("revert", "--no-edit",
 // RevertMerge reverts a merge commit relative to its parent number (1-based).
 func (r *Repo) RevertMerge(hash string, parent int) error {
 	return r.write("revert", "--no-edit", "-m", fmt.Sprint(parent), hash)
+}
+
+// InHead reports whether the commit is in the history of HEAD.
+func (r *Repo) InHead(hash string) bool {
+	_, err := r.read("merge-base", "--is-ancestor", hash, "HEAD")
+	return err == nil
 }

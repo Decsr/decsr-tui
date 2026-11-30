@@ -360,10 +360,6 @@ func TestCommitAmendLog(t *testing.T) {
 	if d, err := r.DiffCommit(c.Hash, "a.txt"); err != nil || !strings.Contains(d, "+a2") || strings.Contains(d, "b c") {
 		t.Errorf("diffcommit %q %v", d, err)
 	}
-	g, err := r.GraphLog(10)
-	if err != nil || len(g) != 1 || !strings.Contains(g[0], "second") {
-		t.Errorf("graph %v %v", g, err)
-	}
 	if len(logged) == 0 || !strings.HasPrefix(logged[0], "git ") {
 		t.Errorf("log callback %v", logged)
 	}

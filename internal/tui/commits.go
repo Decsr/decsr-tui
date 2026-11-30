@@ -9,11 +9,17 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Decsr/decsr-tui/internal/git"
+	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
 type commitsPanel struct {
 	commits []git.Commit
-	graph   bool
+	lanes   []laneRow       // the graph of commits
+	all     bool            // every branch, not only the current one
+	listAll bool            // the view the rows were read for
+	moving  bool            // a move is running
+	wantKey string          // the commit the cursor goes to when a list holds it
+	inHead  map[string]bool // the listed commits in the history of HEAD
 	list    list
 	sub     *commitSub // the files of one commit
 }
@@ -24,27 +30,17 @@ type commitSub struct {
 	list  list
 }
 
-func (m *Model) commitItems(int) []item {
+// commitItems are the rows of the list: the files of an open commit, else the
+// commits, with their graph unless the list has a filter.
+func (m *Model) commitItems(w int) []item {
 	if sub := m.commits.sub; sub != nil {
-		var out []item
-		for _, f := range sub.files {
-			s := string(f.Status)
-			out = append(out, item{key: f.Path, plain: s + " " + f.Path, styled: sYellow.Render(s) + " " + f.Path})
-		}
-		return out
+		return commitFileItems(sub)
 	}
-	var out []item
-	for _, c := range m.commits.commits {
-		mark := ""
-		if len(m.clip) > 0 {
-			mark = "  "
-			if m.inClip(c.Hash) >= 0 {
-				mark = "+ "
-			}
-		}
-		out = append(out, item{key: c.Hash, plain: mark + c.Short + " " + c.Subject, styled: sGreen.Render(mark) + sYellow.Render(c.Short) + " " + c.Subject})
+	lanes := m.commits.lanes
+	if m.commits.list.filter != "" {
+		lanes = nil
 	}
-	return out
+	return m.commitRows(m.commits.commits, lanes, w)
 }
 
 func (m *Model) inClip(hash string) int {
@@ -56,12 +52,12 @@ func (m *Model) inClip(hash string) int {
 	return -1
 }
 
-// clipAdd copies c. The clipboard is kept oldest first (the order to
-// cherry-pick in) against the log shown now; commits copied from another
-// log keep their copy order.
-func (m *Model) clipAdd(c git.Commit) {
+// clipAdd copies c, one of the commits in from (the list it is copied from).
+// The clipboard is kept oldest first (the order to cherry-pick in) against
+// that list; commits copied from another list keep their copy order.
+func (m *Model) clipAdd(c git.Commit, from []git.Commit) {
 	pos := map[string]int{}
-	for i, x := range m.commits.commits {
+	for i, x := range from {
 		pos[x.Hash] = i
 	}
 	at := len(m.clip)
@@ -106,18 +102,45 @@ func (m *Model) hasStaged() bool {
 	return false
 }
 
-// moveCommit moves the selected commit one row (+1 down towards older, -1 up).
+// moveCommit moves the selected commit one place in the history of HEAD (+1
+// down towards older, -1 up). The hash changes, so the command reads where
+// the commit landed and the cursor goes there when the log is read again.
+// Nothing happens while a move runs or its cursor has not landed.
 func (m *Model) moveCommit(c git.Commit, delta int) tea.Cmd {
-	l := &m.commits.list
-	if l.cur+delta < 0 || l.cur+delta >= len(m.commits.commits) {
+	p := &m.commits
+	if p.moving || p.wantKey != "" {
 		return nil
 	}
-	l.cur += delta // the hash changes, so the cursor follows by position
-	l.key = ""
-	if delta > 0 {
-		return m.do(func() error { return m.repo.MoveDown(c.Hash) })
+	at, n := -1, 0
+	for _, x := range p.commits {
+		if !p.inHead[x.Hash] {
+			continue
+		}
+		if x.Hash == c.Hash {
+			at = n
+		}
+		n++
 	}
-	return m.do(func() error { return m.repo.MoveUp(c.Hash) })
+	if at < 0 || at+delta < 0 || at+delta >= n {
+		return nil
+	}
+	p.moving = true
+	repo := m.repo
+	return func() tea.Msg {
+		var err error
+		if delta > 0 {
+			err = repo.MoveDown(c.Hash)
+		} else {
+			err = repo.MoveUp(c.Hash)
+		}
+		hash := ""
+		if err == nil {
+			if cs, _ := repo.LogGraph("", false, at+delta+1); len(cs) > at+delta {
+				hash = cs[at+delta].Hash
+			}
+		}
+		return moveDoneMsg{err, hash}
+	}
 }
 
 func (m *Model) revertCommit(c git.Commit) {
@@ -189,11 +212,19 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if p.list.navKey(k, m.items(pCommits, 40), 10) {
+		p.wantKey = ""
 		return nil, true
 	}
 	c, ok := m.selCommit()
 	if !ok && (len(k) == 1 && strings.Contains("sfdrejiFCtV", k) || k == "ctrl+j" || k == "ctrl+k") {
 		return nil, true
+	}
+	if ok && !p.inHead[c.Hash] {
+		switch k {
+		case "s", "f", "d", "r", "ctrl+j", "ctrl+k", "e", "F", "i", "A":
+			m.say(ui.ResultInfo, c.Short+" is not in the history of "+m.branchName())
+			return nil, true
+		}
 	}
 	switch k {
 	case "esc":
@@ -231,7 +262,7 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 		if i := m.inClip(c.Hash); i >= 0 {
 			m.clip = append(m.clip[:i], m.clip[i+1:]...)
 		} else {
-			m.clipAdd(c)
+			m.clipAdd(c, m.commits.commits)
 		}
 		return nil, true
 	case "V":
@@ -250,18 +281,14 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 	case "i":
 		return m.openTodo(c), true
 	case "ctrl+g":
-		p.graph = !p.graph
-		return nil, true
+		p.all = !p.all
+		return m.loadCmd(true), true
 	case "enter":
 		if !ok {
 			return nil, true
 		}
 		p.sub = &commitSub{hash: c.Hash}
-		repo, hash := m.repo, c.Hash
-		return func() tea.Msg {
-			fs, err := repo.CommitFiles(hash)
-			return commitFilesMsg{hash, fs, err}
-		}, true
+		return m.commitFilesCmd(c.Hash), true
 	case "g":
 		if !ok {
 			return nil, true

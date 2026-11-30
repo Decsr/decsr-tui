@@ -571,3 +571,52 @@ rename to "new\tname"
 		t.Fatalf("hdr = %+v", hdr)
 	}
 }
+
+func TestBranchAndTagRef(t *testing.T) {
+	r := fourCommits(t)
+	remote := bareRemote(t, r, "origin")
+	_ = remote
+	if err := r.CreateBranch("v1", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.CreateTag("v1", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	bs, err := r.Branches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := map[string]bool{}
+	for _, b := range bs {
+		refs[b.Ref] = true
+	}
+	for _, want := range []string{"refs/heads/main", "refs/heads/v1"} {
+		if !refs[want] {
+			t.Fatalf("no branch with ref %s in %v", want, refs)
+		}
+	}
+	ts, err := r.Tags()
+	if err != nil || len(ts) != 1 || ts[0].Ref != "refs/tags/v1" {
+		t.Fatalf("tags %+v, err %v", ts, err)
+	}
+}
+
+func TestRemoteBranchRef(t *testing.T) {
+	r := fourCommits(t)
+	bareRemote(t, r, "origin")
+	gitCmd(t, r.Dir, "push", "-q", "origin", "main")
+	if _, err := r.read("fetch", "origin"); err != nil {
+		t.Fatal(err)
+	}
+	bs, _ := r.Branches()
+	found := false
+	for _, b := range bs {
+		found = found || b.Remote
+		if b.Remote && b.Ref != "refs/remotes/"+b.Name {
+			t.Fatalf("remote ref %q for %q", b.Ref, b.Name)
+		}
+	}
+	if !found {
+		t.Fatal("no remote branch")
+	}
+}

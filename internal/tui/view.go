@@ -44,19 +44,23 @@ func (m *Model) mainRect() rect { return m.layout().main }
 // modal reports whether the main pane is taken over by the staging view or the rebase todo.
 func (m *Model) modal() bool { return m.main.stg != nil || m.todo != nil }
 
-// panelTabs is the tab bar of a panel of height h: the Branches tabs. A short
-// panel has none.
-func (m *Model) panelTabs(id panelID, h int) (tabs []string, active int) {
+// panelTabs is the tab bar of a panel of size w x h: the Branches tabs, or the
+// drill tabs of Agents. A short panel has none, and neither has one whose bar
+// does not fit whole.
+func (m *Model) panelTabs(id panelID, w, h int) (tabs []string, active int) {
 	if h < panelTabsH {
 		return nil, 0
 	}
-	if id == pBranches {
-		return tabNames[:], m.branches.tab
+	switch d := m.agents.drill; {
+	case id == pBranches && m.branches.drill == nil:
+		tabs, active = tabNames[:], m.branches.tab
+	case id == pAgent && d != nil:
+		tabs, active = drillTabs, d.tab
 	}
-	if d := m.agents.drill; id == pAgent && d != nil {
-		return drillTabs, d.tab
+	if tabsWidth(tabs) > w-4 {
+		return nil, 0
 	}
-	return nil, 0
+	return tabs, active
 }
 
 // panelTitle is the title of a panel; the active tab is named in it while the
@@ -69,14 +73,16 @@ func (m *Model) panelTitle(id panelID, tabsShown bool) string {
 			t += fmt.Sprintf(" · %d", n)
 		}
 	case pBranches:
-		if !tabsShown {
+		if m.branches.drill != nil {
+			t += m.branchDrillTitle()
+		} else if !tabsShown {
 			t += " · " + tabNames[m.branches.tab]
 		}
 	case pCommits:
 		if m.commits.sub != nil {
 			t += " › files"
-		} else if m.commits.graph {
-			t += " · graph"
+		} else if m.commits.listAll {
+			t += " · all"
 		}
 		if n := len(m.clip); n > 0 {
 			t += fmt.Sprintf(" · %d copied", n)
@@ -105,6 +111,12 @@ func (m *Model) emptyText(id panelID) string {
 	case pFiles:
 		return "working tree clean"
 	case pBranches:
+		if d := m.branches.drill; d != nil {
+			if d.sub != nil {
+				return "no files"
+			}
+			return "no commits"
+		}
 		switch m.branches.tab {
 		case tabTags:
 			return "no tags"
@@ -137,7 +149,7 @@ func (m *Model) panelOpts(pr panelRect) (ui.PanelOpts, bool) {
 	if focused {
 		o.Color, o.TitleColor = groupColor[pr.id], groupColor[pr.id]
 	}
-	o.Tabs, o.Active = m.panelTabs(pr.id, pr.h)
+	o.Tabs, o.Active = m.panelTabs(pr.id, pr.w, pr.h)
 	o.Title = m.panelTitle(pr.id, len(o.Tabs) > 0)
 	if f := m.listOf(pr.id).filter; f != "" {
 		if pr.h >= panelFilter {
@@ -283,8 +295,13 @@ func (m *Model) panelSummary(id panelID) string {
 		}
 		return m.head.Branch
 	case pCommits:
-		if len(m.commits.commits) > 0 {
-			return m.commits.commits[0].Short
+		for _, c := range m.commits.commits {
+			if c.Hash == m.headHash {
+				return c.Short
+			}
+		}
+		if m.headHash != "" {
+			return shortHash(m.headHash)
 		}
 	case pStash:
 		return itoa(len(m.stashes.stashes))

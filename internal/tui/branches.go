@@ -21,9 +21,10 @@ const (
 var tabNames = [numTabs]string{"Local", "Remotes", "Tags", "Worktrees"}
 
 type branchesPanel struct {
-	all  []git.Branch
-	tab  int
-	list list
+	all   []git.Branch
+	tab   int
+	list  list
+	drill *branchDrill // the commits of one branch or tag, when open
 }
 
 // setTab switches the tab and restarts the cursor (rows differ per tab).
@@ -36,6 +37,9 @@ func (p *branchesPanel) setTab(t int) {
 }
 
 func (m *Model) branchItems(w int) []item {
+	if m.branches.drill != nil {
+		return m.branchDrillItems(w)
+	}
 	switch m.branches.tab {
 	case tabTags:
 		return m.tagItems()
@@ -76,6 +80,9 @@ func (m *Model) selBranch() (git.Branch, bool) {
 
 func (m *Model) branchesKey(k string) (tea.Cmd, bool) {
 	p := &m.branches
+	if p.drill != nil {
+		return m.branchDrillKey(k)
+	}
 	if p.list.navKey(k, m.items(pBranches, 40), 10) {
 		return nil, true
 	}
@@ -169,8 +176,7 @@ func (m *Model) branchesKey(k string) (tea.Cmd, bool) {
 		})
 		return nil, true
 	case "enter":
-		m.mainFocus = true
-		return nil, true
+		return m.openBranchDrill(b.Name, b.Ref), true
 	}
 	return nil, false
 }

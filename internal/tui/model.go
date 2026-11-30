@@ -149,6 +149,7 @@ type (
 	spinTickMsg   struct{}
 	dataMsg       struct {
 		full      bool
+		all       bool // commits holds every branch
 		head      git.Head
 		files     []git.File
 		state     git.RepoState
@@ -179,7 +180,12 @@ type (
 		ident, ver string
 		secs       []section
 	}
-	actionMsg  struct{ err error }
+	actionMsg struct{ err error }
+	// moveDoneMsg ends a commit move: hash is where the moved commit landed.
+	moveDoneMsg struct {
+		err  error
+		hash string
+	}
 	netDoneMsg struct {
 		name      string
 		err       error
@@ -225,10 +231,10 @@ func (m *Model) startup() tea.Cmd { return tea.Batch(m.loadCmd(true), m.sessions
 
 // loadCmd reads git state; full also reads branches, commits and stashes.
 func (m *Model) loadCmd(full bool) tea.Cmd {
-	repo := m.repo
+	repo, all := m.repo, m.commits.all
 	return func() tea.Msg {
 		var d dataMsg
-		d.full = full
+		d.full, d.all = full, all
 		d.head, d.files, d.err = repo.Status()
 		if d.err != nil {
 			return d
@@ -239,7 +245,7 @@ func (m *Model) loadCmd(full bool) tea.Cmd {
 		}
 		if full {
 			d.branches, _ = repo.Branches()
-			d.commits, _ = repo.Log("", 300)
+			d.commits, _ = repo.LogGraph("", all, commitLimit)
 			d.stashes, _ = repo.Stashes()
 			d.tags, _ = repo.Tags()
 			d.worktrees, _ = repo.Worktrees()
@@ -416,6 +422,14 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			m.errorPopup(msg.err)
 		}
 		return m.loadCmd(true)
+	case moveDoneMsg:
+		m.commits.moving = false
+		if msg.err != nil {
+			m.errorPopup(msg.err)
+		} else {
+			m.commits.wantKey = msg.hash
+		}
+		return m.loadCmd(true)
 	case netDoneMsg:
 		return m.netDone(msg)
 	case editorDoneMsg:
@@ -433,6 +447,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		if msg.err == nil && m.commits.sub != nil && m.commits.sub.hash == msg.hash {
 			m.commits.sub.files = msg.files
 		}
+		if d := m.branches.drill; msg.err == nil && d != nil && d.sub != nil && d.sub.hash == msg.hash {
+			d.sub.files = msg.files
+		}
+	case branchLogMsg:
+		m.applyBranchLog(msg)
 	}
 	return nil
 }
@@ -478,6 +497,9 @@ func (m *Model) applyData(d dataMsg) tea.Cmd {
 		m.log.add("status: " + d.err.Error())
 		return nil
 	}
+	if d.full && d.all != m.commits.all {
+		return m.loadCmd(true) // read for the other view: read again
+	}
 	var cmd tea.Cmd
 	changed := !reflect.DeepEqual(d.files, m.files.files) || d.head != m.head || d.state != m.state
 	if !d.full && d.headHash != m.headHash {
@@ -487,8 +509,21 @@ func (m *Model) applyData(d dataMsg) tea.Cmd {
 	if d.full {
 		m.headHash = d.headHash
 		m.branches.all, m.commits.commits, m.stashes.stashes = d.branches, d.commits, d.stashes
+		m.commits.lanes, m.commits.inHead = buildLanes(d.commits), historyOf(d.commits, d.headHash)
+		m.commits.listAll = d.all
+		if w := m.commits.wantKey; w != "" {
+			for _, c := range d.commits {
+				if c.Hash == w {
+					m.commits.list.key, m.commits.wantKey = w, ""
+					break
+				}
+			}
+		}
 		m.tags, m.worktrees = d.tags, d.worktrees
 		m.gen++
+		if reload := m.reloadBranchDrill(); reload != nil {
+			return tea.Batch(cmd, reload)
+		}
 	} else if changed {
 		m.gen++
 	}
@@ -682,6 +717,12 @@ func (m *Model) listOf(p panelID) *list {
 	case pFiles:
 		return &m.files.list
 	case pBranches:
+		if d := m.branches.drill; d != nil {
+			if d.sub != nil {
+				return &d.sub.list
+			}
+			return &d.list
+		}
 		return &m.branches.list
 	case pCommits:
 		if m.commits.sub != nil {
