@@ -167,6 +167,12 @@ func (m *Model) branchDrillKey(k string) (tea.Cmd, bool) {
 		}
 		d.sub = &commitSub{hash: c.Hash}
 		return m.commitFilesCmd(c.Hash), true
+	case "Y":
+		if c, ok := m.selDrillCommit(); ok {
+			if r, found := m.links.commits[c.Hash]; found {
+				return m.jumpToStep(r), true
+			}
+		}
 	case "C":
 		c, ok := m.selDrillCommit()
 		if !ok {

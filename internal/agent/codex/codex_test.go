@@ -1,8 +1,10 @@
 package codex
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +105,13 @@ func TestTrackerSnapshot(t *testing.T) {
 		c1.Duration != 2*time.Second || !strings.Contains(c1.Detail, "all passed") || strings.Contains(c1.Detail, "\n\nok") {
 		t.Errorf("call_1: %+v", c1)
 	}
+	if c1.OutAt == 0 || !strings.HasSuffix(c1.Detail[:c1.OutAt], "\n\n") || !strings.HasSuffix(c1.Detail, "all passed") ||
+		strings.Contains(c1.Detail[:c1.OutAt], "all passed") || !strings.HasPrefix(c1.Detail, "go test ./...") {
+		t.Errorf("call_1 OutAt %d in %q", c1.OutAt, c1.Detail)
+	}
+	if c4 := byID(s.Activities, "call_4"); c4.OutAt != 0 {
+		t.Errorf("call_4 has no result: %+v", c4)
+	}
 	if c2 := byID(s.Activities, "call_2"); c2.State != agent.StateFailed || !strings.Contains(c2.Detail, "boom") {
 		t.Errorf("call_2: %+v", c2)
 	}
@@ -159,5 +168,146 @@ func TestIncrementalPoll(t *testing.T) {
 	tr.Poll()
 	if a := tr.Snapshot().Activities; len(a) != 1 || a[0].Title != "fresh" {
 		t.Errorf("after truncate: %+v", a)
+	}
+}
+
+func TestCommitStep(t *testing.T) {
+	root, src := setup(t)
+	path := filepath.Join(root, "2026", "01", "01", "rollout-2026-01-01T10-00-00-c1c1.jsonl")
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	f.WriteString(`{"timestamp":"2026-01-01T10:02:00.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"git commit -m \\\"x\\\"\"]}","call_id":"call_9"}}` + "\n")
+	f.WriteString(`{"timestamp":"2026-01-01T10:02:01.000Z","type":"event_msg","payload":{"type":"exec_command_end","call_id":"call_9","command":["bash","-lc","git commit"],"aggregated_output":"first text","exit_code":0,"status":"completed"}}` + "\n")
+	f.WriteString(`{"timestamp":"2026-01-01T10:02:01.100Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_9","output":"[main eb3ae7a] x"}}` + "\n")
+	tr := src.Open(sessionByID(t, src, "c1c1"))
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	g := byID(tr.Snapshot().Activities, "call_9")
+	if g.OutAt == 0 || g.Detail[g.OutAt:] != "[main eb3ae7a] x" || g.Detail[:g.OutAt] != "git commit -m \"x\"\n\n" {
+		t.Fatalf("call_9: %+v", g)
+	}
+	if got := agent.CommitHashes(g); len(got) != 1 || got[0] != "eb3ae7a" {
+		t.Errorf("hashes %v", got)
+	}
+}
+
+// dirRollout writes a rollout with the given lines after a session_meta for
+// /work/demo and returns the steps the source reads from it.
+func dirRollout(t *testing.T, id string, lines ...string) []agent.Activity {
+	t.Helper()
+	root, src := setup(t)
+	body := `{"timestamp":"2026-01-01T11:00:00.000Z","type":"session_meta","payload":{"id":"` + id + `","timestamp":"2026-01-01T11:00:00.000Z","cwd":"/work/demo"}}` + "\n"
+	for _, l := range lines {
+		body += l + "\n"
+	}
+	p := filepath.Join(root, "2026", "01", "01", "rollout-2026-01-01T11-00-00-"+id+".jsonl")
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tr := src.Open(sessionByID(t, src, id))
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	return tr.Snapshot().Activities
+}
+
+func turnCtx(cwd string) string {
+	return `{"timestamp":"2026-01-01T11:00:01.000Z","type":"turn_context","payload":{"cwd":` + strconv.Quote(cwd) + `,"model":"m"}}`
+}
+
+func customPatch(callID, file string) string {
+	in := "*** Begin Patch\n*** Update File: " + file + "\n@@\n-a\n+b\n*** End Patch"
+	return `{"timestamp":"2026-01-01T11:00:02.000Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"` + callID + `","input":` + strconv.Quote(in) + `}}`
+}
+
+func shellPatch(callID, prefix, workdir string) string {
+	script := prefix + "apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: package.json\n@@\n-a\n+b\n*** End Patch\nEOF"
+	args := map[string]any{"command": []string{"bash", "-lc", script}}
+	if workdir != "" {
+		args["workdir"] = workdir
+	}
+	b, _ := json.Marshal(args)
+	return `{"timestamp":"2026-01-01T11:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":` + strconv.Quote(string(b)) + `,"call_id":"` + callID + `"}}`
+}
+
+func TestPatchDirFromTurnContext(t *testing.T) {
+	acts := dirRollout(t, "d1d1", turnCtx("/work/demo/sub"), customPatch("p1", "y.go"))
+	if a := byID(acts, "p1"); a.File != "y.go" || a.Dir != "/work/demo/sub" {
+		t.Errorf("with turn cwd: %+v", a)
+	}
+	acts = dirRollout(t, "d2d2", customPatch("p2", "y.go"))
+	if a := byID(acts, "p2"); a.File != "y.go" || a.Dir != "/work/demo" {
+		t.Errorf("session cwd: %+v", a)
+	}
+}
+
+func TestPatchDirKeepsEarlierTurn(t *testing.T) {
+	acts := dirRollout(t, "d3d3", turnCtx("/work/demo/sub"), customPatch("p1", "y.go"), turnCtx("/work/demo/other"), customPatch("p2", "y.go"))
+	if a := byID(acts, "p1"); a.Dir != "/work/demo/sub" {
+		t.Errorf("earlier patch: %+v", a)
+	}
+	if a := byID(acts, "p2"); a.Dir != "/work/demo/other" {
+		t.Errorf("later patch: %+v", a)
+	}
+}
+
+func TestPatchDirFromShellCall(t *testing.T) {
+	cases := []struct{ name, prefix, workdir, dir string }{
+		{"abs workdir", "", "/work/demo/packages/web", "/work/demo/packages/web"},
+		{"rel workdir", "", "packages/web", "/work/demo/sub/packages/web"},
+		{"no workdir", "", "", "/work/demo/sub"},
+		{"cd", "cd packages/web && ", "/work/demo", "/work/demo/packages/web"},
+		{"cd quoted", `cd "packages" && `, "/work/demo", "/work/demo/packages"},
+		{"cd single quoted", `cd 'packages' && `, "/work/demo", "/work/demo/packages"},
+		{"cd abs", "cd /x/y && ", "/work/demo", "/x/y"},
+		{"cd space", `cd "my dir" && `, "/work/demo", ""},
+		{"cd semicolon", "cd a; ", "/work/demo", ""},
+		{"ls and", "ls && ", "/work/demo", ""},
+		{"two cd", "cd a && cd b && ", "/work/demo", ""},
+		{"cd tilde", "cd ~/x && ", "/work/demo", ""},
+		{"cd var", "cd $D && ", "/work/demo", ""},
+		{"cd quoted var", `cd "$D" && `, "/work/demo", ""},
+		{"cd unbalanced", `cd "a && `, "/work/demo", ""},
+		{"cd dash", "cd - && ", "/work/demo", ""},
+		{"cd escaped space", `cd a\ b && `, "/work/demo", ""},
+		{"cd glob", `cd 'a*' && `, "/work/demo", ""},
+		{"cd single quoted path", `cd 'packages/web' && `, "/work/demo", "/work/demo/packages/web"},
+		{"cd abs dir", "cd /abs/dir && ", "/work/demo", "/abs/dir"},
+		{"bare cd then line", "cd\nfoo && ", "/work/demo", ""},
+		{"break before and", "cd foo\n&& ", "/work/demo", ""},
+		{"break after and", "cd foo &&\n", "/work/demo", "/work/demo/foo"},
+	}
+	for i, c := range cases {
+		id := "e" + strconv.Itoa(i) + "e" + strconv.Itoa(i)
+		acts := dirRollout(t, id, turnCtx("/work/demo/sub"), shellPatch("s1", c.prefix, c.workdir))
+		if a := byID(acts, "s1"); a.File != "package.json" || a.Dir != c.dir {
+			t.Errorf("%s: want Dir %q, got %+v", c.name, c.dir, a)
+		}
+	}
+}
+
+func TestPatchDirFromCallArguments(t *testing.T) {
+	script := "apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: package.json\n@@\n-a\n+b\n*** End Patch\nEOF"
+	local := func(extra string) string {
+		act := `{"type":"exec","command":["bash","-lc",` + strconv.Quote(script) + `]` + extra + `}`
+		return `{"timestamp":"2026-01-01T11:00:02.000Z","type":"response_item","payload":{"type":"local_shell_call","call_id":"l1","action":` + act + `}}`
+	}
+	acts := dirRollout(t, "f1f1", turnCtx("/work/demo/sub"), local(`,"working_directory":"/work/demo/packages/web"`))
+	if a := byID(acts, "l1"); a.Dir != "/work/demo/packages/web" {
+		t.Errorf("working_directory: %+v", a)
+	}
+	acts = dirRollout(t, "f2f2", turnCtx("/work/demo/sub"), local(""))
+	if a := byID(acts, "l1"); a.Dir != "/work/demo/sub" {
+		t.Errorf("no directory: %+v", a)
+	}
+	b, _ := json.Marshal(map[string]any{"command": []string{"bash", "-lc", script}, "cwd": "/work/demo/tools"})
+	fn := `{"timestamp":"2026-01-01T11:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":` + strconv.Quote(string(b)) + `,"call_id":"s1"}}`
+	acts = dirRollout(t, "f3f3", turnCtx("/work/demo/sub"), fn)
+	if a := byID(acts, "s1"); a.Dir != "/work/demo/tools" {
+		t.Errorf("cwd: %+v", a)
 	}
 }

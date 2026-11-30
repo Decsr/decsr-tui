@@ -255,7 +255,12 @@ func (s *stream) finishTool(b block, at time.Time) {
 		a.Duration = at.Sub(a.At)
 	}
 	if res := resultText(b.Content); res != "" {
+		n := len(a.Detail) + 2
 		a.Detail = capStr(a.Detail + "\n\n" + res)
+		a.OutAt = 0
+		if n < len(a.Detail) {
+			a.OutAt = n
+		}
 	}
 }
 

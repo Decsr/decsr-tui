@@ -121,6 +121,13 @@ type Model struct {
 	partial int                     // the partial listings since the last full one
 	note    notice
 	clock   func() time.Time // nil means time.Now; tests set it
+
+	links     links                   // the marks on file rows and commit rows
+	scans     map[string]sessionLinks // by session id
+	hashes    map[string]string       // abbreviated hash to full hash; "" when it does not resolve
+	resolving bool                    // a ResolveCommits is in flight
+	proofs    map[string]proof        // by path: the answer of editShows for a candidate mark
+	proving   bool                    // a proof command is in flight
 }
 
 // New opens the repository at dir.
@@ -407,6 +414,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.applySessions(ss, where)
 	case agentMsg:
 		return m.applyAgent(msg)
+	case hashesMsg:
+		return m.applyHashes(msg)
+	case proofMsg:
+		return m.applyProofs(msg)
 	case customDoneMsg:
 		return m.customDone(msg)
 	case forceWorktreeMsg:
@@ -522,10 +533,13 @@ func (m *Model) applyData(d dataMsg) tea.Cmd {
 		m.tags, m.worktrees = d.tags, d.worktrees
 		m.gen++
 		if reload := m.reloadBranchDrill(); reload != nil {
-			return tea.Batch(cmd, reload)
+			return tea.Batch(cmd, reload, m.relink())
 		}
 	} else if changed {
 		m.gen++
+	}
+	if d.full || changed {
+		return tea.Batch(cmd, m.relink())
 	}
 	return cmd
 }
@@ -546,10 +560,13 @@ func (m *Model) netDone(msg netDoneMsg) tea.Cmd {
 			m.say(ui.ResultError, msg.name+" failed: "+firstLine(msg.err.Error()))
 		}
 	}
+	var link tea.Cmd
 	if msg.err == nil && !msg.cancelled {
 		m.say(ui.ResultOK, msg.name+" done")
+		m.forgetUnresolved()
+		link = m.relink()
 	}
-	return m.loadCmd(true)
+	return tea.Batch(m.loadCmd(true), link)
 }
 
 func isRejected(err error) bool {
@@ -565,6 +582,12 @@ func isRejected(err error) bool {
 // session is live and the focus is still on Status with no popup open, the
 // focus goes to Agents with follow on. No later list moves the focus.
 func (m *Model) applySessions(ss []agent.Session, where map[string]git.Worktree) tea.Cmd {
+	cmd := m.storeSessions(ss, where)
+	return tea.Batch(cmd, m.relink())
+}
+
+// storeSessions is applySessions without the marks.
+func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree) tea.Cmd {
 	m.store.setSessions(ss)
 	old := m.where
 	m.where = where
@@ -633,11 +656,20 @@ func (m *Model) applyAgent(msg agentMsg) tea.Cmd {
 	}
 	m.checkDrill()
 	m.followAgents()
+	var cmd tea.Cmd
+	if !wasLoaded || msg.changed {
+		if m.scans == nil {
+			m.scans = map[string]sessionLinks{}
+		}
+		t := m.store.tracked[msg.id]
+		m.scans[msg.id] = scanLinks(t.snap, t.nodes, m.repo.Dir)
+		cmd = m.relink()
+	}
 	if !m.spinning && m.store.running() {
 		m.spinning = true
-		return tickSpin()
+		return tea.Batch(cmd, tickSpin())
 	}
-	return nil
+	return cmd
 }
 
 // switchRepo re-opens the repository at dir (a worktree) and reloads everything.
@@ -657,6 +689,8 @@ func (m *Model) switchRepo(dir string) tea.Cmd {
 	m.store = newAgentStore(m.src)
 	m.where, m.listing = nil, false
 	m.others, m.partial, m.reopen = nil, 0, ""
+	m.links, m.scans, m.hashes, m.resolving = links{}, nil, nil, false
+	m.proofs, m.proving = nil, false
 	m.agents = agentsPanel{follow: true}
 	m.main = mainView{}
 	m.focus, m.mainFocus = pFiles, false

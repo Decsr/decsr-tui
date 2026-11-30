@@ -142,6 +142,12 @@ func checkSnapshot(t *testing.T, name string, s agent.Snapshot) {
 		c1.Duration != 2*time.Second || !strings.Contains(c1.Detail, "go test ./...") || !strings.Contains(c1.Detail, "all passed") {
 		t.Errorf("%s call_1: %+v", name, c1)
 	}
+	if c1.OutAt == 0 || c1.Detail[c1.OutAt:] != "all passed" || c1.Detail[:c1.OutAt] != "go test ./...\n\n" {
+		t.Errorf("%s call_1 OutAt %d in %q", name, c1.OutAt, c1.Detail)
+	}
+	if c7 := byID(s.Activities, "call_7"); c7.OutAt != 0 {
+		t.Errorf("%s call_7 has no result: %+v", name, c7)
+	}
 	if c2 := byID(s.Activities, "call_2"); c2.State != agent.StateFailed || !strings.Contains(c2.Detail, "exit status 1") {
 		t.Errorf("%s call_2: %+v", name, c2)
 	}
@@ -312,4 +318,55 @@ func demoQuery() string {
 		return "/work/DEMO/"
 	}
 	return "/work/demo/"
+}
+
+func TestCommitStep(t *testing.T) {
+	root := copyTestdata(t)
+	part := filepath.Join(root, "storage", "part", "msg_a1", "prt_099.json")
+	os.WriteFile(part, []byte(`{"id":"prt_099","messageID":"msg_a1","sessionID":"ses_main","type":"tool","callID":"call_9","tool":"bash","state":{"status":"completed","input":{"command":"  git commit -m \"x\"","description":"Commit"},"output":"[main eb3ae7a] x\n","metadata":{"exit":0},"time":{"start":1767261640000,"end":1767261645000}}}`), 0o644)
+	src := NewWithRoot(root)
+	tr := src.Open(sessionByID(t, src, "ses_main"))
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	g := byID(tr.Snapshot().Activities, "call_9")
+	if g.OutAt == 0 || g.Detail[g.OutAt:] != "[main eb3ae7a] x" || g.Detail[:g.OutAt] != "git commit -m \"x\"\n\n" {
+		t.Fatalf("call_9: %+v", g)
+	}
+	if got := agent.CommitHashes(g); len(got) != 1 || got[0] != "eb3ae7a" {
+		t.Errorf("hashes %v", got)
+	}
+}
+
+func TestStepDirIsSessionDir(t *testing.T) {
+	root := copyTestdata(t)
+	src := NewWithRoot(root)
+	tr := src.Open(sessionByID(t, src, "ses_main"))
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	acts := tr.Snapshot().Activities
+	for _, id := range []string{"call_3", "call_5#0", "call_5#1"} {
+		if a := byID(acts, id); a.Dir != repo || a.File == "" {
+			t.Errorf("%s: %+v", id, a)
+		}
+	}
+}
+
+func TestOutAtAfterAnyLeadingSpace(t *testing.T) {
+	root := copyTestdata(t)
+	part := filepath.Join(root, "storage", "part", "msg_a1", "prt_099.json")
+	os.WriteFile(part, []byte(`{"id":"prt_099","messageID":"msg_a1","sessionID":"ses_main","type":"tool","callID":"call_9","tool":"bash","state":{"status":"completed","input":{"command":"\u000bgit commit -m x","description":"Commit"},"output":"[main eb3ae7a] x","metadata":{"exit":0},"time":{"start":1767261640000,"end":1767261645000}}}`), 0o644)
+	src := NewWithRoot(root)
+	tr := src.Open(sessionByID(t, src, "ses_main"))
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	g := byID(tr.Snapshot().Activities, "call_9")
+	if g.OutAt == 0 || g.Detail[g.OutAt:] != "[main eb3ae7a] x" {
+		t.Fatalf("call_9: %+v", g)
+	}
+	if got := agent.CommitHashes(g); len(got) != 1 || got[0] != "eb3ae7a" {
+		t.Errorf("hashes %v", got)
+	}
 }

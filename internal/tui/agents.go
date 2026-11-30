@@ -415,6 +415,8 @@ func (m *Model) drillKey(k string) (tea.Cmd, bool) {
 		return nil, true
 	case "w":
 		return m.switchToSession(m.homeSid()), true
+	case "Y":
+		return m.jumpFromStep(), true
 	case "esc":
 		a.list.key = d.rowKey()
 		a.drill = nil
@@ -485,8 +487,21 @@ func (m *Model) syncAgents() tea.Cmd {
 	if r, ok := m.agentSel(); ok {
 		keep = append(keep, r.sid)
 	}
+	before := len(m.store.tracked)
+	had := make(map[string]bool, before)
+	for id := range m.store.tracked {
+		had[id] = true
+	}
 	m.store.sync(keep...)
-	return tea.Batch(m.store.pollCmds()...)
+	cmds := m.store.pollCmds()
+	changed := len(m.store.tracked) != before
+	for id := range m.store.tracked {
+		changed = changed || !had[id]
+	}
+	if changed {
+		cmds = append(cmds, m.relink())
+	}
+	return tea.Batch(cmds...)
 }
 
 // followAgents selects, with follow on, the newest running node of the live

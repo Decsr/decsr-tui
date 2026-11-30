@@ -34,7 +34,9 @@ type Activity struct {
 	Tool       string // raw tool name, e.g. "Bash"
 	Title      string // one line
 	Detail     string // full input summary + result text (capped)
+	OutAt      int    // where the tool result starts in Detail; 0 while there is none
 	File       string // for read/edit/write
+	Dir        string // the directory a relative File is taken from; empty when it is not known
 	OldText    string // Edit old_string (MultiEdit: concatenated)
 	NewText    string // Edit new_string, Write content
 	Added      int    // line counts for edit/write

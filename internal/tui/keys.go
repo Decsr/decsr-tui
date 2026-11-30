@@ -51,6 +51,12 @@ var globalBindings = []binding{
 	{"m", "merge/rebase menu"}, {"esc", "back / cancel network op"}, {"q", "quit"},
 }
 
+// withSecond puts b second in bs.
+func withSecond(bs []binding, b binding) []binding {
+	out := append([]binding{bs[0], b}, bs[1:]...)
+	return out
+}
+
 // bindings lists the keys of the focused panel in its current mode.
 func (m *Model) bindings() []binding {
 	if m.todo != nil {
@@ -66,14 +72,26 @@ func (m *Model) bindings() []binding {
 	}
 	switch m.focus {
 	case pFiles:
-		return []binding{{" ", "stage/unstage"}, {"a", "stage/unstage all"}, {"d", "discard"}, {"enter", "staging view"},
+		bs := []binding{{" ", "stage/unstage"}, {"a", "stage/unstage all"}, {"d", "discard"}, {"enter", "staging view"},
 			{"c", "commit"}, {"A", "amend"}, {"s", "stash"}, {"S", "stash options"}, {"e", "edit"}, {"`", "tree/flat"}}
+		if _, path, isDir, ok := m.selFile(); ok && !isDir {
+			if _, marked := m.links.files[path]; marked {
+				bs = withSecond(bs, binding{"Y", "agent step"})
+			}
+		}
+		return bs
 	case pBranches:
 		if d := m.branches.drill; d != nil {
 			if d.sub != nil {
 				return []binding{{"enter", "scroll diff"}, {"esc", "back"}}
 			}
-			return []binding{{"enter", "files"}, {"C", "copy"}, {"esc", "back"}}
+			bs := []binding{{"enter", "files"}, {"C", "copy"}, {"esc", "back"}}
+			if c, ok := m.selDrillCommit(); ok {
+				if _, marked := m.links.commits[c.Hash]; marked {
+					bs = withSecond(bs, binding{"Y", "agent step"})
+				}
+			}
+			return bs
 		}
 		tabs := binding{"[", "prev tab"}
 		switch m.branches.tab {
@@ -95,18 +113,33 @@ func (m *Model) bindings() []binding {
 		if m.commits.all {
 			toggle.desc = "current branch"
 		}
-		if c, ok := m.selCommit(); ok && !m.commits.inHead[c.Hash] {
-			return []binding{{"enter", "files"}, toggle, {"g", "reset"}, {"C", "copy"}, {"V", "paste"}, {"t", "revert"}, {"esc", "clear copied"}}
+		c, sel := m.selCommit()
+		_, marked := m.links.commits[c.Hash]
+		var bs []binding
+		if sel && !m.commits.inHead[c.Hash] {
+			bs = []binding{{"enter", "files"}, toggle, {"g", "reset"}, {"C", "copy"}, {"V", "paste"}, {"t", "revert"}, {"esc", "clear copied"}}
+		} else {
+			bs = []binding{{"enter", "files"}, toggle, {"g", "reset"}, {"A", "amend with staged"}, {"s", "squash"}, {"f", "fixup"},
+				{"d", "drop"}, {"r", "reword"}, {"ctrl+j", "move down"}, {"ctrl+k", "move up"}, {"e", "edit"}, {"F", "fixup commit"},
+				{"C", "copy"}, {"V", "paste"}, {"t", "revert"}, {"i", "interactive rebase"}, {"esc", "clear copied"}}
 		}
-		return []binding{{"enter", "files"}, toggle, {"g", "reset"}, {"A", "amend with staged"}, {"s", "squash"}, {"f", "fixup"},
-			{"d", "drop"}, {"r", "reword"}, {"ctrl+j", "move down"}, {"ctrl+k", "move up"}, {"e", "edit"}, {"F", "fixup commit"},
-			{"C", "copy"}, {"V", "paste"}, {"t", "revert"}, {"i", "interactive rebase"}, {"esc", "clear copied"}}
+		if sel && marked {
+			bs = withSecond(bs, binding{"Y", "agent step"})
+		}
+		return bs
 	case pStash:
 		return []binding{{" ", "apply"}, {"g", "pop"}, {"d", "drop"}}
 	case pAgent:
 		_, other := m.sessionHome(m.homeSid())
 		if m.agents.drill != nil {
 			bs := []binding{{"enter", "open"}, {"[", "prev tab"}, {"]", "next tab"}, {"f", "follow"}}
+			if p, _, note, ok := m.stepTarget(); ok && note == "" {
+				text := "its commit"
+				if p == pFiles {
+					text = "its file"
+				}
+				bs = withSecond(bs, binding{"Y", text})
+			}
 			if other {
 				bs = append(bs, binding{"w", "its worktree"})
 			}
@@ -255,7 +288,8 @@ func (m *Model) globalKey(k string) tea.Cmd {
 	case "P":
 		return m.push()
 	case "R":
-		return tea.Batch(m.loadCmd(true), m.sessionsCmd(true))
+		m.forgetUnresolved()
+		return tea.Batch(m.loadCmd(true), m.sessionsCmd(true), m.relink())
 	case "m":
 		if m.state != 0 {
 			m.stateMenu()
