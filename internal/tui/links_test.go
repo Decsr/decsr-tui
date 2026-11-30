@@ -2,7 +2,9 @@ package tui
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +87,13 @@ func fileRowOf(m *Model, path string) string {
 }
 
 func TestRepoPath(t *testing.T) {
+	// abs turns a Unix-style absolute path into one of the current system.
+	abs := func(p string) string {
+		if runtime.GOOS == "windows" && strings.HasPrefix(p, "/") {
+			return "C:" + filepath.FromSlash(p)
+		}
+		return p
+	}
 	cases := []struct {
 		file, dir string
 		want      string
@@ -104,7 +113,7 @@ func TestRepoPath(t *testing.T) {
 		{"", "/r/p", "", false},
 	}
 	for _, c := range cases {
-		got, ok := repoPath(c.file, c.dir, "/r/p")
+		got, ok := repoPath(abs(c.file), abs(c.dir), abs("/r/p"))
 		if got != c.want || ok != c.ok {
 			t.Errorf("repoPath(%q, %q) = %q, %v; want %q, %v", c.file, c.dir, got, ok, c.want, c.ok)
 		}
@@ -563,7 +572,7 @@ func TestHashLookupAnswers(t *testing.T) {
 
 func TestUnresolvedHashIsAskedAgainAfterARefresh(t *testing.T) {
 	m, src := linkModel(t)
-	other := t.TempDir()
+	other := tempDir(t)
 	gitIn(t, other, "init", "-q", "-b", "main")
 	gitIn(t, other, "config", "user.name", "Test")
 	gitIn(t, other, "config", "user.email", "t@example.com")
@@ -612,7 +621,7 @@ func TestOldHashAnswerDoesNotBringBackAnEmptyHash(t *testing.T) {
 
 func TestFetchForgetsUnresolvedHashes(t *testing.T) {
 	m, src := linkModel(t)
-	other := t.TempDir()
+	other := tempDir(t)
 	gitIn(t, other, "init", "-q", "-b", "main")
 	gitIn(t, other, "config", "user.name", "Test")
 	gitIn(t, other, "config", "user.email", "t@example.com")

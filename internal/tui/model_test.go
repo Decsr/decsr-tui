@@ -164,7 +164,7 @@ func newTestModelOpts(t *testing.T, src *fakeSource, opts Options) *Model {
 // done; the focus is left where the startup rule put it.
 func newStartupModel(t *testing.T, src *fakeSource, opts Options) *Model {
 	t.Helper()
-	dir := t.TempDir()
+	dir := tempDir(t)
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	gitIn(t, dir, "config", "user.name", "Test")
 	gitIn(t, dir, "config", "user.email", "t@example.com")
@@ -651,7 +651,7 @@ func TestTagCreateAndDelete(t *testing.T) {
 func TestWorktreeAddAndSwitch(t *testing.T) {
 	m := newTestModel(t, nil)
 	main := m.repo.Dir
-	wt := filepath.Join(t.TempDir(), "wt")
+	wt := filepath.Join(tempDir(t), "wt")
 	press(m, pk(pBranches), "]", "]", "]")
 	if m.branches.tab != tabWorktrees {
 		t.Fatalf("tab %d", m.branches.tab)
@@ -723,7 +723,7 @@ func TestDiscardUnstagedMenu(t *testing.T) {
 
 func TestDeleteRemoteBranchConfirm(t *testing.T) {
 	m := newTestModel(t, nil)
-	remote := t.TempDir()
+	remote := tempDir(t)
 	gitIn(t, remote, "init", "-q", "--bare")
 	gitIn(t, m.repo.Dir, "remote", "add", "origin", remote)
 	gitIn(t, m.repo.Dir, "push", "-q", "origin", "main:feat")
@@ -878,4 +878,15 @@ func TestViewFitsNewPanels(t *testing.T) {
 	check("commits help")
 	press(m, "esc", "x")
 	check("commits menu")
+}
+
+// tempDir is a fresh temporary directory under its canonical path, the one git
+// reports for it: symlinks and Windows short names are resolved.
+func tempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
