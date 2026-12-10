@@ -171,6 +171,40 @@ func TestTrackerStreamToolsAndSubagents(t *testing.T) {
 	}
 }
 
+func TestTrackerBackgroundRunningDoesNotShiftEdits(t *testing.T) {
+	root := t.TempDir()
+	repo := t.TempDir()
+	filePath := filepath.Join(repo, "app.go")
+	makeDB(t, root, []summaryFixture{
+		{id: "s-bg", title: "BG test", uris: []string{fileURI(repo)}, status: "CASCADE_RUN_STATUS_RUNNING", notFullyIdle: true, updated: time.Now()},
+	})
+	writeTranscript(t, root, "s-bg", []string{
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T06:00:01Z","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"go test ./...\"","WaitMsBeforeAsync":10000}}]}`,
+		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"RUNNING","created_at":"2026-12-10T06:00:02Z","content":"Running in background"}`,
+		`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T06:00:03Z","tool_calls":[{"name":"edit_file","args":{"Path":` + mustQuote(filePath) + `,"Target":"\"a\"","Replacement":"\"b\""}}]}`,
+		`{"step_index":4,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-10T06:00:04Z","content":"Applied 1 edit"}`,
+	})
+	src := NewWithRoot(root)
+	ss, err := src.Sessions(repo)
+	if err != nil || len(ss) != 1 {
+		t.Fatalf("Sessions = %+v, err=%v", ss, err)
+	}
+	tr := src.Open(ss[0])
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	snap := tr.Snapshot()
+	if len(snap.Activities) != 2 {
+		t.Fatalf("len(Activities) = %d, want 2: %+v", len(snap.Activities), snap.Activities)
+	}
+	if snap.Activities[0].State != agent.StateRunning {
+		t.Fatalf("bg cmd state = %v, want running", snap.Activities[0].State)
+	}
+	if snap.Activities[1].Kind != agent.KindEdit || snap.Activities[1].State != agent.StateDone || snap.Activities[1].File != filePath {
+		t.Fatalf("edit act = %+v", snap.Activities[1])
+	}
+}
+
 func mustQuote(s string) string {
 	// Outer JSON string containing JSON-encoded string (matching agy's args map[string]string).
 	inner, _ := json.Marshal(s)

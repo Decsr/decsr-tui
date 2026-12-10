@@ -30,8 +30,8 @@ type transcriptRecord struct {
 }
 
 type toolCall struct {
-	Name string            `json:"name"`
-	Args map[string]string `json:"args"`
+	Name string                     `json:"name"`
+	Args map[string]json.RawMessage `json:"args"`
 }
 
 // stream incrementally parses one agy transcript.jsonl file.
@@ -171,8 +171,9 @@ func (s *stream) handle(line string) {
 			case "ERROR", "CANCELED":
 				a.State = agent.StateFailed
 			case "RUNNING":
+				// Background commands emit a single GENERIC RUNNING step; completion arrives
+				// later as a SYSTEM_MESSAGE, so do not re-queue onto s.pending.
 				a.State = agent.StateRunning
-				s.pending = append([]int{idx}, s.pending...)
 			default:
 				a.State = agent.StateDone
 			}
@@ -275,7 +276,7 @@ func (s *stream) toolActivity(step, idx int, tc toolCall, at time.Time) agent.Ac
 		srv := arg("ServerName")
 		tn := arg("ToolName")
 		a.Title = truncate(srv+"/"+tn, 80)
-		a.Detail = capStr(tc.Args["Arguments"], detailCap)
+		a.Detail = capStr(arg("Arguments"), detailCap)
 
 	default:
 		a.Title = tc.Name
@@ -288,16 +289,22 @@ func (s *stream) toolActivity(step, idx int, tc toolCall, at time.Time) agent.Ac
 	return a
 }
 
-// unquoteArg unwraps agy's JSON-encoded tool_call argument strings.
-func unquoteArg(raw string) string {
-	if raw == "" {
+// unquoteArg unwraps agy's JSON-encoded tool_call argument values (which may be
+// double-encoded JSON strings, plain strings, numbers, booleans, or objects).
+func unquoteArg(raw json.RawMessage) string {
+	if len(raw) == 0 {
 		return ""
 	}
 	var s string
-	if json.Unmarshal([]byte(raw), &s) == nil {
+	if json.Unmarshal(raw, &s) == nil {
+		// Unwrap once more if the string itself is a JSON-encoded string.
+		var inner string
+		if json.Unmarshal([]byte(s), &inner) == nil {
+			return inner
+		}
 		return s
 	}
-	return raw
+	return strings.TrimSpace(string(raw))
 }
 
 type editPair struct {
@@ -305,10 +312,16 @@ type editPair struct {
 	Replacement string `json:"Replacement"`
 }
 
-func parseEditArgs(args map[string]string) (oldText, newText string) {
-	if raw := args["Edits"]; raw != "" {
+func parseEditArgs(args map[string]json.RawMessage) (oldText, newText string) {
+	if raw := args["Edits"]; len(raw) > 0 {
 		var pairs []editPair
-		if json.Unmarshal([]byte(raw), &pairs) == nil && len(pairs) > 0 {
+		if json.Unmarshal(raw, &pairs) != nil {
+			var s string
+			if json.Unmarshal(raw, &s) == nil {
+				_ = json.Unmarshal([]byte(s), &pairs)
+			}
+		}
+		if len(pairs) > 0 {
 			var olds, news []string
 			for _, p := range pairs {
 				olds = append(olds, p.Target)
