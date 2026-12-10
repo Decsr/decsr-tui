@@ -34,6 +34,7 @@ func makeDB(t *testing.T, root string, rows []summaryFixture) {
 		workspace_uris TEXT NOT NULL DEFAULT '',
 		status TEXT NOT NULL DEFAULT '',
 		not_fully_idle INTEGER NOT NULL DEFAULT 0,
+		killed INTEGER NOT NULL DEFAULT 0,
 		parent_conversation_id TEXT NOT NULL DEFAULT '',
 		agent_name TEXT NOT NULL DEFAULT '',
 		last_modified_time TEXT NOT NULL DEFAULT ''
@@ -47,7 +48,7 @@ func makeDB(t *testing.T, root string, rows []summaryFixture) {
 		if r.notFullyIdle {
 			idle = 1
 		}
-		_, err := db.Exec(`INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?)`,
+		_, err := db.Exec(`INSERT INTO conversation_summaries VALUES (?,?,?,?,?,0,?,?,?)`,
 			r.id, r.title, string(b), r.status, idle, r.parentID, r.agentName, r.updated.UTC().Format(time.RFC3339Nano))
 		if err != nil {
 			t.Fatal(err)
@@ -202,6 +203,40 @@ func TestTrackerBackgroundRunningDoesNotShiftEdits(t *testing.T) {
 	}
 	if snap.Activities[1].Kind != agent.KindEdit || snap.Activities[1].State != agent.StateDone || snap.Activities[1].File != filePath {
 		t.Fatalf("edit act = %+v", snap.Activities[1])
+	}
+}
+
+func TestTrackerIdleSessionFinalizesStaleRunningTasks(t *testing.T) {
+	root := t.TempDir()
+	repo := t.TempDir()
+	old := time.Now().Add(-5 * time.Minute)
+	makeDB(t, root, []summaryFixture{
+		{id: "s-done", title: "Finished task", uris: []string{fileURI(repo)}, status: "CASCADE_RUN_STATUS_IDLE", notFullyIdle: false, updated: old},
+	})
+	tp := writeTranscript(t, root, "s-done", []string{
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T06:00:01Z","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"go test ./...\""}}]}`,
+		`{"step_index":2,"source":"MODEL","type":"GENERIC","status":"RUNNING","created_at":"2026-12-10T06:00:02Z","content":"Running in background"}`,
+		`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T06:00:05Z","content":"All done."}`,
+	})
+	_ = os.Chtimes(tp, old, old)
+
+	src := NewWithRoot(root)
+	ss, err := src.Sessions(repo)
+	if err != nil || len(ss) != 1 {
+		t.Fatalf("Sessions = %+v, err=%v", ss, err)
+	}
+	tr := src.Open(ss[0])
+	if _, err := tr.Poll(); err != nil {
+		t.Fatal(err)
+	}
+	snap := tr.Snapshot()
+	if snap.Session.Live {
+		t.Fatalf("expected closed/idle session Live=false")
+	}
+	for _, a := range snap.Activities {
+		if a.State == agent.StateRunning {
+			t.Fatalf("stale running activity remained: %+v", a)
+		}
 	}
 }
 

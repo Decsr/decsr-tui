@@ -235,7 +235,8 @@ func (m *Model) sessionItem(r agentRow, w int) item {
 		fold = "▾"
 	}
 	dot := sDim.Render("○")
-	if s.Live {
+	active := r.node.running()
+	if s.Live || active {
 		dot = lipgloss.NewStyle().Foreground(ui.OK).Render("●")
 	}
 	tokens := 0
@@ -246,6 +247,9 @@ func (m *Model) sessionItem(r agentRow, w int) item {
 	if tokens > 0 {
 		right = sDim.Render(tokCompact(tokens)) + " " + right
 	}
+	if active {
+		right = lipgloss.NewStyle().Foreground(ui.Accent).Render(m.spin.View()) + " " + right
+	}
 	prefix := sDim.Render(fold) + " " + dot + " " + runnerBadge(r.node.runner, iconsUnicode) + " "
 	plain := r.node.runner + " " + title
 	chip := m.homeChip(s.ID)
@@ -253,7 +257,11 @@ func (m *Model) sessionItem(r agentRow, w int) item {
 		plain += " " + ansi.Strip(chip)
 		title = fitTitle(title, prefix, chip, right, max(w, 1))
 	}
-	left := prefix + sText.Render(title)
+	titleStyle := sText
+	if active {
+		titleStyle = sText.Bold(true)
+	}
+	left := prefix + titleStyle.Render(title)
 	if chip != "" {
 		left += " " + chip
 	}

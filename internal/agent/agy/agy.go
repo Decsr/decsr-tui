@@ -66,6 +66,7 @@ type summaryRow struct {
 	uris         string
 	status       string
 	notFullyIdle bool
+	killed       bool
 	parentID     string
 	agentName    string
 	updated      time.Time
@@ -83,7 +84,7 @@ func (s *source) querySummaries(where string, args ...any) ([]summaryRow, error)
 	defer db.Close()
 
 	const sel = `SELECT conversation_id, COALESCE(title,''), COALESCE(workspace_uris,''),
-		COALESCE(status,''), COALESCE(not_fully_idle,0), COALESCE(parent_conversation_id,''),
+		COALESCE(status,''), COALESCE(not_fully_idle,0), COALESCE(killed,0), COALESCE(parent_conversation_id,''),
 		COALESCE(agent_name,''), COALESCE(last_modified_time,'')
 		FROM conversation_summaries `
 	rows, err := db.Query(sel+where, args...)
@@ -95,12 +96,13 @@ func (s *source) querySummaries(where string, args ...any) ([]summaryRow, error)
 	var out []summaryRow
 	for rows.Next() {
 		var r summaryRow
-		var idle int
+		var idle, killed int
 		var modStr string
-		if rows.Scan(&r.id, &r.title, &r.uris, &r.status, &idle, &r.parentID, &r.agentName, &modStr) != nil {
+		if rows.Scan(&r.id, &r.title, &r.uris, &r.status, &idle, &killed, &r.parentID, &r.agentName, &modStr) != nil {
 			continue
 		}
 		r.notFullyIdle = idle != 0
+		r.killed = killed != 0
 		r.updated = parseTime(modStr)
 		out = append(out, r)
 	}
@@ -127,7 +129,7 @@ func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 				updated = mtime
 			}
 		}
-		live := isRunning(r.status, r.notFullyIdle) || (!mtime.IsZero() && time.Since(mtime) < liveWindow)
+		live := isRunning(r.status, r.notFullyIdle, r.killed) || (!r.killed && !mtime.IsZero() && time.Since(mtime) < liveWindow)
 		out = append(out, agent.Session{
 			Runner:  "agy",
 			ID:      r.id,
@@ -171,14 +173,15 @@ func (t *tracker) Poll() (bool, error) {
 	}
 
 	// Refresh live status and title from conversation_summaries.db.
-	var dbRunning bool
+	var dbRunning, dbKilled bool
 	if rows, err := t.src.querySummaries(`WHERE conversation_id = ?`, t.sess.ID); err == nil && len(rows) > 0 {
 		r := rows[0]
 		if r.title != "" && r.title != t.sess.Title {
 			t.sess.Title = r.title
 			changed = true
 		}
-		dbRunning = isRunning(r.status, r.notFullyIdle)
+		dbKilled = r.killed
+		dbRunning = isRunning(r.status, r.notFullyIdle, r.killed)
 		if r.updated.After(t.sess.Updated) {
 			t.sess.Updated = r.updated
 			changed = true
@@ -240,7 +243,10 @@ func (t *tracker) Poll() (bool, error) {
 				sb.Model = sb.st.model
 				changed = true
 			}
-			subLive := isRunning(c.status, c.notFullyIdle) || (!sb.st.mtime.IsZero() && time.Since(sb.st.mtime) < liveWindow)
+			subLive := isRunning(c.status, c.notFullyIdle, c.killed) || (!c.killed && !sb.st.mtime.IsZero() && time.Since(sb.st.mtime) < liveWindow)
+			if !subLive && sb.st.finalizeRunning() {
+				changed = true
+			}
 			if sb.Live != subLive {
 				sb.Live = subLive
 				changed = true
@@ -277,7 +283,10 @@ func (t *tracker) Poll() (bool, error) {
 		}
 	}
 
-	live := dbRunning || (!t.main.mtime.IsZero() && time.Since(t.main.mtime) < liveWindow)
+	live := dbRunning || (!dbKilled && !t.main.mtime.IsZero() && time.Since(t.main.mtime) < liveWindow)
+	if !live && t.main.finalizeRunning() {
+		changed = true
+	}
 	for _, sb := range t.subs {
 		if sb.Live {
 			live = true
@@ -308,7 +317,10 @@ func (t *tracker) Snapshot() agent.Snapshot {
 	}
 }
 
-func isRunning(status string, notFullyIdle bool) bool {
+func isRunning(status string, notFullyIdle, killed bool) bool {
+	if killed {
+		return false
+	}
 	return status == "CASCADE_RUN_STATUS_RUNNING" || notFullyIdle
 }
 

@@ -111,6 +111,7 @@ func (s *stream) handle(line string) {
 
 	switch r.Type {
 	case "USER_INPUT":
+		s.finalizeRunning()
 		text := extractUserRequest(r.Content)
 		if text == "" {
 			return
@@ -156,10 +157,20 @@ func (s *stream) handle(line string) {
 				At:     at,
 			})
 		}
+		if len(r.ToolCalls) == 0 && strings.TrimSpace(r.Content) != "" {
+			s.finalizeRunning()
+		}
 		for i, tc := range r.ToolCalls {
 			act := s.toolActivity(r.StepIndex, i, tc, at)
 			s.acts = append(s.acts, act)
 			s.pending = append(s.pending, len(s.acts)-1)
+		}
+
+	case "SYSTEM_MESSAGE":
+		if strings.Contains(r.Content, "was canceled") || strings.Contains(r.Content, "have been stopped") {
+			s.finishOldestRunning(agent.StateFailed)
+		} else if strings.Contains(r.Content, "finished with result") {
+			s.finishOldestRunning(agent.StateDone)
 		}
 
 	case "GENERIC":
@@ -196,6 +207,27 @@ func (s *stream) handle(line string) {
 				Detail: capStr(r.Content, detailCap),
 				At:     at,
 			})
+		}
+	}
+}
+
+func (s *stream) finalizeRunning() bool {
+	changed := false
+	for i := range s.acts {
+		if s.acts[i].State == agent.StateRunning {
+			s.acts[i].State = agent.StateDone
+			changed = true
+		}
+	}
+	s.pending = nil
+	return changed
+}
+
+func (s *stream) finishOldestRunning(state agent.State) {
+	for i := range s.acts {
+		if s.acts[i].State == agent.StateRunning {
+			s.acts[i].State = state
+			return
 		}
 	}
 }
