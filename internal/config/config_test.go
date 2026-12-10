@@ -22,7 +22,7 @@ func TestDefaultsWhenMissingOrEmpty(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", p, err)
 		}
-		if c.Refresh.GitSeconds != 2 || c.Refresh.AgentMillis != 500 || len(c.Agents) != 3 || len(c.CustomCommands) != 0 {
+		if c.Refresh.GitSeconds != 2 || c.Refresh.AgentMillis != 500 || len(c.Agents) != len(Runners) || len(c.CustomCommands) != 0 {
 			t.Fatalf("%q: not the defaults: %+v", p, c)
 		}
 	}

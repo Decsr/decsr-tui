@@ -19,6 +19,8 @@ func RunnerColor(name string) lipgloss.TerminalColor {
 		return Codex
 	case "", "opencode":
 		return OpenCode
+	case "agy":
+		return Agy
 	case "ollama", "mlx", "lmstudio":
 		return Local
 	}

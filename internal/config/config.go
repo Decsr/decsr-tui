@@ -64,7 +64,7 @@ type ModelPrice struct {
 var Contexts = []string{"files", "branches", "commits", "stash", "tags", "worktrees", "agent", "global"}
 
 // Runners are the agent watchers that can be enabled.
-var Runners = []string{"claude", "codex", "opencode"}
+var Runners = []string{"claude", "codex", "opencode", "agy"}
 
 // Default is the config used when no file exists.
 func Default() Config {
@@ -130,7 +130,7 @@ func (c *Config) validate() error {
 	}
 	for _, a := range c.Agents {
 		if !in(Runners, a) {
-			return fmt.Errorf("agents: unknown runner %q (want claude, codex or opencode)", a)
+			return fmt.Errorf("agents: unknown runner %q (want claude, codex, opencode or agy)", a)
 		}
 	}
 	for i := range c.CustomCommands {

@@ -40,6 +40,7 @@ var panelNames = [numPanels]string{"Status", "Agents", "Files", "Branches", "Com
 // Options are the command line choices.
 type Options struct {
 	Session string        // open the session whose id starts with this
+	Dock    bool          // compact right-rail Flight Deck mode
 	Config  config.Config // zero value means the defaults
 }
 
@@ -139,7 +140,13 @@ func New(dir string, src agent.Source, opts Options) (*Model, error) {
 	if opts.Config.Refresh.GitSeconds <= 0 {
 		opts.Config = config.Default()
 	}
-	m := &Model{repo: repo, src: src, opts: opts, cfg: opts.Config, log: &logBuf{}, showLog: true, focus: pStatus}
+	focus := pStatus
+	showLog := true
+	if opts.Dock {
+		focus = pAgent
+		showLog = false
+	}
+	m := &Model{repo: repo, src: src, opts: opts, cfg: opts.Config, log: &logBuf{}, showLog: showLog, focus: focus}
 	repo.LogFunc = m.log.add
 	m.spin = spinner.New(spinner.WithSpinner(pixelSpinner))
 	m.files = filesPanel{tree: true, collapsed: map[string]bool{}}

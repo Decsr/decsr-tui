@@ -36,7 +36,7 @@ func (m *Model) bodyH() int { return max(m.h-4, 1) }
 // layout is the screen rectangles for the size, the focus and the screen mode.
 func (m *Model) layout() layoutOut {
 	return computeLayout(layoutIn{w: m.w, h: m.h, kinds: panelKinds[:], focus: m.focus,
-		mainFocus: m.mainFocus || m.modal(), mode: m.mode, wantLog: m.showLog})
+		mainFocus: m.mainFocus || m.modal(), mode: m.mode, wantLog: m.showLog, dock: m.opts.Dock})
 }
 
 func (m *Model) mainRect() rect { return m.layout().main }

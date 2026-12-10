@@ -70,6 +70,7 @@ type layoutIn struct {
 	mainFocus bool        // the main pane has focus (scroll mode, staging view, rebase todo)
 	mode      screenMode
 	wantLog   bool // the command log is switched on
+	dock      bool // compact Flight Deck right-rail layout
 }
 
 // layoutOut is the rectangles computeLayout returns, in body coordinates.
@@ -128,6 +129,9 @@ func computeLayout(in layoutIn) layoutOut {
 		logOK = true
 	default:
 		sh := max(bh*40/100, n-1+stackFocusMin)
+		if in.dock {
+			sh = min(max(bh*26/100, collapsedFocusMin+1), max(bh-6, collapsedFocusMin+1))
+		}
 		if in.mode == modeHalf {
 			sh = max(bh/2, n-1+stackFocusMin)
 		}
@@ -166,6 +170,11 @@ func computeLayout(in layoutIn) layoutOut {
 
 	heights := make([]int, n)
 	switch {
+	case in.dock && out.arr == arrStacked:
+		out.side = sideStrip
+		out.strip = rect{sec.x, sec.y, sec.w, 1}
+		out.panels = []panelRect{{panelID(focus), rect{sec.x, sec.y + 1, sec.w, rem - 1}}}
+		return out
 	case shareOK && rem >= need:
 		out.side = sideShared
 		s, r := 0, 0

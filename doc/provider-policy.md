@@ -53,8 +53,9 @@ the user.
 
 - Session watcher: pass. It only reads the session files the agent CLIs write
   for themselves (claude `~/.claude/projects`, codex `~/.codex/sessions`,
-  opencode `storage/` JSON and `opencode.db`, the SQLite file opened
-  read-only with `query_only`), and starts nothing. The sessions of every
+  opencode `storage/` JSON and `opencode.db`, agy `~/.gemini/antigravity-cli`
+  `conversation_summaries.db` and `brain/*/transcript.jsonl`, all SQLite files
+  opened read-only with `query_only`), and starts nothing. The sessions of every
   worktree of the repository are listed (the open one about every 4 s, the
   others about every 20 s), and only live, unfolded or selected sessions are
   polled. Reading files of the user's own account on the user's own machine is
@@ -77,5 +78,5 @@ the user.
   run by a key press the user configured. decsr-tui never adds one for an
   agent, and a command that starts an agent is the user's own action.
 - Tests: pass. `go test` uses fake sources and temporary git repos; no test
-  starts an agent CLI or reads the real `~/.claude`, `~/.codex` or opencode
-  directories.
+  starts an agent CLI or reads the real `~/.claude`, `~/.codex`, opencode or
+  `~/.gemini` directories.

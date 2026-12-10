@@ -29,6 +29,7 @@ var (
 	DeepSeek = lipgloss.AdaptiveColor{Dark: "#4D6BFE", Light: "#3b54d9"}
 	Codex    = lipgloss.AdaptiveColor{Dark: "#10a37f", Light: "#0c7a5f"}
 	OpenCode = lipgloss.AdaptiveColor{Dark: "#f5c542", Light: "#a67c00"}
+	Agy      = lipgloss.AdaptiveColor{Dark: "#7c9cff", Light: "#3b5bdb"}
 	Local    = lipgloss.AdaptiveColor{Dark: "#a8a2d0", Light: "#6b6598"} // ollama, mlx, lmstudio
 
 	// Colours of the command groups (palette, /help, panels).

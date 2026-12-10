@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
+	"github.com/Decsr/decsr-tui/internal/agent/agy"
 	"github.com/Decsr/decsr-tui/internal/agent/claude"
 	"github.com/Decsr/decsr-tui/internal/agent/codex"
 	"github.com/Decsr/decsr-tui/internal/agent/opencode"
@@ -22,7 +23,7 @@ var version = "0.5.0"
 
 // sources builds the agent source from the runners the config enables.
 func sources(names []string) agent.Source {
-	ctor := map[string]func() agent.Source{"claude": claude.New, "codex": codex.New, "opencode": opencode.New}
+	ctor := map[string]func() agent.Source{"claude": claude.New, "codex": codex.New, "opencode": opencode.New, "agy": agy.New}
 	var ss []agent.Source
 	for _, n := range names {
 		if f, ok := ctor[n]; ok {
@@ -37,11 +38,12 @@ func sources(names []string) agent.Source {
 
 func main() {
 	session := flag.String("session", "", "open the agent session whose id starts with this")
+	dock := flag.Bool("dock", false, "compact right-rail Flight Deck layout starting on Agents with follow on")
 	cfgPath := flag.String("config", "", "config file (default: $"+config.Env+" or the user config dir)")
 	theme := flag.String("theme", "", "colour theme: auto, dark or light (default: the config's theme, else auto)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: decsr-tui [--session <id-prefix>] [--config <file>] [--theme auto|dark|light] [--version] [repo-dir]")
+		fmt.Fprintln(os.Stderr, "usage: decsr-tui [--dock] [--session <id-prefix>] [--config <file>] [--theme auto|dark|light] [--version] [repo-dir]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -71,7 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 	ui.Apply(mode, nil) // before the program starts: the terminal query must not race the input loop
-	m, err := tui.New(dir, sources(cfg.Agents), tui.Options{Session: *session, Config: cfg})
+	m, err := tui.New(dir, sources(cfg.Agents), tui.Options{Session: *session, Dock: *dock, Config: cfg})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "decsr-tui:", err)
 		os.Exit(1)

@@ -236,6 +236,10 @@ func TestLayoutRectsSixPanels(t *testing.T) {
 			main:   rect{0, 11, 60, 5}}},
 		{"k", layoutIn{w: 120, h: 40, mode: modeFull, focus: St}, layoutOut{arr: arrSide,
 			strip: rect{0, 0, 120, 1}, main: rect{0, 1, 120, 35}}},
+		{"dock-rail", layoutIn{w: 45, h: 40, focus: Ag, dock: true}, layoutOut{arr: arrStacked, side: sideStrip,
+			strip:  rect{0, 0, 45, 1},
+			panels: []panelRect{P(Ag, 0, 1, 45, 8)},
+			main:   rect{0, 9, 45, 27}}},
 	}
 	for _, c := range cases {
 		c.in.kinds = sixKinds

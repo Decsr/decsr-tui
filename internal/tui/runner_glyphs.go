@@ -22,6 +22,7 @@ var runnerGlyphs = map[string]runnerGlyphSet{
 	"claude":   {"✳", "[C]", ""},
 	"codex":    {"◎", "[X]", ""},
 	"opencode": {"⬡", "[O]", ""},
+	"agy":      {"✦", "[Y]", ""},
 	"copilot":  {"◈", "[G]", ""},
 	"dsh":      {"◇", "[S]", ""},
 	"deepseek": {"◆", "[D]", ""},
