@@ -135,6 +135,12 @@ func (m *Model) emptyText(id panelID) string {
 		}
 		return "no activity yet"
 	}
+	if m.opts.SessionFile != "" {
+		if m.dockSession == "" {
+			return "waiting for current agy session..."
+		}
+		return "loading current session..."
+	}
 	if m.src.Name() == "all" {
 		return "no agent sessions for this repo yet"
 	}

@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -950,5 +952,38 @@ func TestDrillTabsKeepTheirCursor(t *testing.T) {
 	press(m, "]", "[")
 	if m.agents.drill.steps.key != "c2" {
 		t.Fatalf("cursor %q", m.agents.drill.steps.key)
+	}
+}
+
+func TestSessionFileScopesAndSwitchesToActiveSession(t *testing.T) {
+	now := time.Now()
+	s1 := agent.Session{Runner: "agy", ID: "sess-a", Title: "Session A", Live: true, Updated: now}
+	s2 := agent.Session{Runner: "agy", ID: "sess-b", Title: "Session B", Live: true, Updated: now.Add(time.Second)}
+	src := &fakeSource{
+		sessions: []agent.Session{s1, s2},
+		snaps: map[string]agent.Snapshot{
+			"sess-a": {Session: s1},
+			"sess-b": {Session: s2},
+		},
+	}
+	sf := filepath.Join(t.TempDir(), "active.session")
+	if err := os.WriteFile(sf, []byte("sess-a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestModel(t, src)
+	m.opts.Dock = true
+	m.opts.SessionFile = sf
+	m.w, m.h = 45, 40
+	pump(m, agentTickMsg{})
+	if len(m.store.sessions) != 1 || m.store.sessions[0].ID != "sess-a" {
+		t.Fatalf("scoped sessions = %+v, want only sess-a", m.store.sessions)
+	}
+	// Switch active session in the session file (like /new or /resume in agy).
+	if err := os.WriteFile(sf, []byte("sess-b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pump(m, agentTickMsg{})
+	if len(m.store.sessions) != 1 || m.store.sessions[0].ID != "sess-b" {
+		t.Fatalf("after switch sessions = %+v, want only sess-b", m.store.sessions)
 	}
 }

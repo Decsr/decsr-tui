@@ -39,9 +39,10 @@ var panelNames = [numPanels]string{"Status", "Agents", "Files", "Branches", "Com
 
 // Options are the command line choices.
 type Options struct {
-	Session string        // open the session whose id starts with this
-	Dock    bool          // compact right-rail Flight Deck mode
-	Config  config.Config // zero value means the defaults
+	Session     string        // open the session whose id starts with this
+	SessionFile string        // file containing the single active session id to track
+	Dock        bool          // compact right-rail Flight Deck mode
+	Config      config.Config // zero value means the defaults
 }
 
 // logBuf is the command log; git commands append from other goroutines.
@@ -114,11 +115,12 @@ type Model struct {
 	polls   int
 	quit    bool
 
-	where   map[string]git.Worktree // by session id, from the session lists
-	listing bool                    // a session listing is in flight
-	started bool                    // the first session list has been handled
-	reopen  string                  // the session to open when the lists of a switched worktree arrive
-	others  []agent.Session         // the sessions of the other worktrees, from the last full listing
+	where       map[string]git.Worktree // by session id, from the session lists
+	listing     bool                    // a session listing is in flight
+	started     bool                    // the first session list has been handled
+	reopen      string                  // the session to open when the lists of a switched worktree arrive
+	dockSession string                  // active session id last read from opts.SessionFile
+	others      []agent.Session         // the sessions of the other worktrees, from the last full listing
 	partial int                     // the partial listings since the last full one
 	note    notice
 	clock   func() time.Time // nil means time.Now; tests set it
@@ -390,6 +392,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case statusTickMsg:
 		return tea.Batch(m.loadCmd(false), m.tickStatus(), m.sessionsEvery())
 	case agentTickMsg:
+		if m.refreshSessionFile() {
+			return tea.Batch(m.sessionsCmd(false), m.syncAgents(), m.tickAgent())
+		}
 		return tea.Batch(m.syncAgents(), m.tickAgent())
 	case spinTickMsg:
 		m.frame++
@@ -593,9 +598,57 @@ func (m *Model) applySessions(ss []agent.Session, where map[string]git.Worktree)
 	return tea.Batch(cmd, m.relink())
 }
 
+// refreshSessionFile reads the active session id from opts.SessionFile and
+// reports whether it changed.
+func (m *Model) refreshSessionFile() bool {
+	if m.opts.SessionFile == "" {
+		return false
+	}
+	b, err := os.ReadFile(m.opts.SessionFile)
+	if err != nil {
+		return false
+	}
+	id := strings.TrimSpace(string(b))
+	if id == m.dockSession {
+		return false
+	}
+	m.dockSession = id
+	m.store.scopeTo(id)
+	m.agents.drill = nil
+	m.agents.follow = true
+	m.agents.pin = id
+	if id != "" {
+		m.store.unfolded[id] = true
+		m.agents.list.key = id
+	} else {
+		m.agents.list.key = ""
+	}
+	return true
+}
+
 // storeSessions is applySessions without the marks.
 func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree) tea.Cmd {
+	m.refreshSessionFile()
+	if m.opts.SessionFile != "" {
+		m.store.scopeTo(m.dockSession)
+		var only []agent.Session
+		if m.dockSession != "" {
+			for _, s := range ss {
+				if s.ID == m.dockSession {
+					only = append(only, s)
+					break
+				}
+			}
+		}
+		ss = only
+	}
 	m.store.setSessions(ss)
+	if m.opts.SessionFile != "" && m.dockSession != "" {
+		m.store.unfolded[m.dockSession] = true
+		if m.agents.list.key == "" {
+			m.agents.list.key = m.dockSession
+		}
+	}
 	old := m.where
 	m.where = where
 	for _, s := range m.store.sessions { // the store keeps a missing session for one refresh

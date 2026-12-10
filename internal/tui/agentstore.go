@@ -90,6 +90,22 @@ func (s *agentStore) setSessions(ss []agent.Session) {
 	s.sessions = all
 }
 
+// scopeTo drops every session other than id immediately (no grace refresh).
+func (s *agentStore) scopeTo(id string) {
+	var kept []agent.Session
+	for _, x := range s.sessions {
+		if x.ID == id && id != "" {
+			kept = append(kept, x)
+			continue
+		}
+		delete(s.missed, x.ID)
+		delete(s.tracked, x.ID)
+		delete(s.unfolded, x.ID)
+		delete(s.seen, x.ID)
+	}
+	s.sessions = kept
+}
+
 // session returns the freshest known state of a session: the snapshot's when
 // it is tracked and loaded, else the listed one.
 func (s *agentStore) session(id string) (agent.Session, bool) {
