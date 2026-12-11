@@ -16,20 +16,28 @@ import (
 // style built from them.
 var (
 	Text   = lipgloss.AdaptiveColor{Dark: "#d5e0f7", Light: "#1f2937"} // titles, body
-	Muted  = lipgloss.AdaptiveColor{Dark: "#7d8db3", Light: "#6b7280"} // labels, metadata, hints
-	Border = lipgloss.AdaptiveColor{Dark: "#2f4270", Light: "#d0d7e2"} // dividers, card borders
-	Accent = lipgloss.AdaptiveColor{Dark: "#7c9cff", Light: "#3b5bdb"} // brand, focus, running
+	Muted  = lipgloss.AdaptiveColor{Dark: "#8a9bc2", Light: "#6b7280"} // labels, metadata, hints
+	Border = lipgloss.AdaptiveColor{Dark: "#22335a", Light: "#d0d7e2"} // dividers, card borders
+	Accent = lipgloss.AdaptiveColor{Dark: "#4a86ff", Light: "#3b5bdb"} // brand, focus, running
 	OK     = lipgloss.AdaptiveColor{Dark: "#6ff2b4", Light: "#2f9e44"} // done, + lines
 	Warn   = lipgloss.AdaptiveColor{Dark: "#ffd166", Light: "#b7791f"} // waiting, needs you, budget
 	Fail   = lipgloss.AdaptiveColor{Dark: "#ff5c7a", Light: "#d6336c"} // failed, - lines
 	Sel    = lipgloss.AdaptiveColor{Dark: "#1c2b4d", Light: "#e7ecfb"} // background of the selected row or card
+
+	// Galaxy surface & accent colours matching Decsr Code.
+	GalaxyBg      = lipgloss.Color("#0b1426")
+	GalaxyPanelBg = lipgloss.Color("#101c36")
+	GalaxyBright  = lipgloss.Color("#e8f1ff")
+	GalaxyAzure   = lipgloss.Color("#4a86ff")
+	GalaxyCyan    = lipgloss.Color("#5ce1e6")
+	GalaxyGold    = lipgloss.Color("#ffd166")
 
 	// Brand colours of runner glyphs.
 	Claude   = lipgloss.AdaptiveColor{Dark: "#D97757", Light: "#c15f3c"}
 	DeepSeek = lipgloss.AdaptiveColor{Dark: "#4D6BFE", Light: "#3b54d9"}
 	Codex    = lipgloss.AdaptiveColor{Dark: "#10a37f", Light: "#0c7a5f"}
 	OpenCode = lipgloss.AdaptiveColor{Dark: "#f5c542", Light: "#a67c00"}
-	Agy      = lipgloss.AdaptiveColor{Dark: "#7c9cff", Light: "#3b5bdb"}
+	Agy      = lipgloss.AdaptiveColor{Dark: "#4a86ff", Light: "#3b5bdb"}
 	Local    = lipgloss.AdaptiveColor{Dark: "#a8a2d0", Light: "#6b6598"} // ollama, mlx, lmstudio
 
 	// Colours of the command groups (palette, /help, panels).
@@ -62,24 +70,33 @@ func lerpHex(a, b string, t float64) string {
 
 // Theme modes of ui.theme.
 const (
-	ThemeAuto  = "auto"
-	ThemeDark  = "dark"
-	ThemeLight = "light"
+	ThemeAuto   = "auto"
+	ThemeGalaxy = "galaxy"
+	ThemeDark   = "dark"
+	ThemeLight  = "light"
 )
 
 // ValidTheme reports whether mode is a value ui.theme accepts ("" counts as auto).
 func ValidTheme(mode string) bool {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "", ThemeAuto, ThemeDark, ThemeLight:
+	case "", ThemeAuto, ThemeGalaxy, ThemeDark, ThemeLight:
 		return true
 	}
 	return false
 }
 
-var light atomic.Bool
+var (
+	light   atomic.Bool
+	plainBg atomic.Bool
+)
 
 // IsDark reports the theme chosen by Apply; dark until Apply runs.
 func IsDark() bool { return !light.Load() }
+
+// IsGalaxy reports whether the full Galaxy navy background (#0b1426) is active.
+// It is active for "galaxy" and dark/unknown "auto" terminals; "dark" and "light"
+// keep the terminal's own background transparent.
+func IsGalaxy() bool { return IsDark() && !plainBg.Load() }
 
 func setDark(dark bool) {
 	light.Store(!dark)
@@ -87,20 +104,27 @@ func setDark(dark bool) {
 }
 
 // Apply selects the theme once at startup, before the Bubble Tea program
-// starts and before the first render. "dark" and "light" force it. "auto", ""
-// and any invalid value ask detect (nil uses TerminalDark) and fall back to
-// dark when it reports not-ok.
+// starts and before the first render. "galaxy" forces dark with GalaxyBg fill,
+// "dark" and "light" keep the terminal background transparent. "auto", "" and
+// any invalid value ask detect (nil uses TerminalDark) and fall back to galaxy
+// when it reports not-ok or dark.
 //
 // detect runs synchronously on the caller's goroutine and Apply starts no
 // goroutine, so nothing can still be reading the terminal after Apply returns.
 // A custom detector must therefore return promptly on its own.
 func Apply(mode string, detect func() (dark bool, ok bool)) {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case ThemeGalaxy:
+		setDark(true)
+		plainBg.Store(false)
+		return
 	case ThemeDark:
 		setDark(true)
+		plainBg.Store(true)
 		return
 	case ThemeLight:
 		setDark(false)
+		plainBg.Store(true)
 		return
 	}
 	if detect == nil {
@@ -108,9 +132,11 @@ func Apply(mode string, detect func() (dark bool, ok bool)) {
 	}
 	if dark, ok := detect(); ok {
 		setDark(dark)
+		plainBg.Store(!dark)
 		return
 	}
 	setDark(true)
+	plainBg.Store(false)
 }
 
 // TerminalDark is the default detector. It asks the terminal for its

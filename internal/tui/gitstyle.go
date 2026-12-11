@@ -20,6 +20,7 @@ var (
 	sCyan   = lipgloss.NewStyle().Foreground(ui.GroupSession) // reword, hunk headers
 	sMag    = lipgloss.NewStyle().Foreground(ui.GroupRun)     // squash, fixup
 	sDim    = lipgloss.NewStyle().Foreground(ui.Muted)        // metadata
+	sBorder = lipgloss.NewStyle().Foreground(ui.Border)       // structural separators
 	sText   = lipgloss.NewStyle().Foreground(ui.Text)
 	sBold   = lipgloss.NewStyle().Foreground(ui.Text).Bold(true)
 )

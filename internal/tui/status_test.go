@@ -53,7 +53,7 @@ func TestHeaderShowsRepoAndAhead(t *testing.T) {
 	press(m, pk(pFiles))
 	resize(m, 140, 40)
 	h := ansi.Strip(m.headerLine())
-	for _, w := range []string{"decsr", "Source Control", repo, "main"} {
+	for _, w := range []string{"DECSR", "SOURCE CONTROL", repo, "main"} {
 		if !strings.Contains(h, w) {
 			t.Fatalf("missing %q in header %q", w, h)
 		}

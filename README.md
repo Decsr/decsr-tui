@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Decsr/decsr-tui/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Decsr/decsr-tui?label=release&style=flat-square&labelColor=0b1426&color=7c9cff"></a>
+  <a href="https://github.com/Decsr/decsr-tui/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Decsr/decsr-tui?label=release&style=flat-square&labelColor=0b1426&color=4a86ff"></a>
   <a href="https://github.com/Decsr/decsr-tui/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Decsr/decsr-tui/ci.yml?branch=main&label=CI&style=flat-square&labelColor=0b1426"></a>
-  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=7c9cff"></a>
-  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=7c9cff"></a>
-  <img alt="Platforms: Ubuntu and Windows" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Windows-7c9cff?style=flat-square&labelColor=0b1426">
+  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=4a86ff"></a>
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=4a86ff"></a>
+  <img alt="Platforms: Ubuntu and Windows" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Windows-4a86ff?style=flat-square&labelColor=0b1426">
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@
 >
 > Full release history: [`CHANGELOG.md`](CHANGELOG.md) · [Latest Release](https://github.com/Decsr/decsr-tui/releases/latest)
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Why decsr-tui?
 
@@ -49,7 +49,7 @@
 | **Skills, Plugins & MCP inspector (`6`)** | Browse repository/user `SKILL.md` docs, Antigravity plugins, agent watchers, custom commands (`Enter` to run), and MCP server configs with all env secrets automatically redacted. |
 | **Strictly read-only & private** | Never spawns, drives, or messages an agent CLI. Never reads auth/login credentials. Zero background network calls. Responsive from wide desktops down to `30×8` splits. |
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Install
 
@@ -103,7 +103,7 @@ go build -o decsr-tui ./cmd/decsr-tui
 
 </details>
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Guide to Use
 
@@ -171,7 +171,7 @@ Layouts adapt cleanly: wide terminals (`≥ 80` cols) place the 3-column Activit
 - Expand `COMMITS` inside **Source Control** (`3`) and press `ctrl+g` to toggle all branches, remotes, and tags on the commit graph.
 - Use `i` for interactive rebase, `g` to reset, `C`/`V` to cherry-pick, or `z`/`Z` to undo/redo via git reflog.
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Dock Mode (Flight Deck) & CLI Flags
 
@@ -192,7 +192,7 @@ decsr-tui --dock --session-file /tmp/active-session-id
 <summary><b>All command-line options</b></summary>
 
 ```text
-decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|dark|light] [--version] [repo-dir]
+decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|galaxy|dark|light] [--version] [repo-dir]
 ```
 
 | Flag | Description |
@@ -202,12 +202,12 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 | `--session <id>` | Open and follow the session whose ID starts with `<id>`. |
 | `--session-file <file>` | Track only the single active session ID (and subagents) written to `<file>`. |
 | `--config <file>` | Config path (default: `$DECSR_TUI_CONFIG` or `<user config dir>/decsr-tui/config.yml`). |
-| `--theme <mode>` | `auto`, `dark`, or `light`. Overrides `config.yml`. |
+| `--theme <mode>` | `auto`, `galaxy`, `dark`, or `light`. Overrides `config.yml`. |
 | `--version` | Print version and exit. |
 
 </details>
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Keys
 
@@ -229,7 +229,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 
 Full keybinding reference: [`doc/tui.md`](doc/tui.md).
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Supported Agents & How It Works
 
@@ -246,7 +246,7 @@ Full keybinding reference: [`doc/tui.md`](doc/tui.md).
 
 Sessions are matched by working directory across **every worktree** of the repository.
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Privacy and Safety
 
@@ -257,14 +257,14 @@ Sessions are matched by working directory across **every worktree** of the repos
 
 See [`doc/provider-policy.md`](doc/provider-policy.md) for the full compliance checklist.
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Configuration
 
 Optional YAML config at `~/.config/decsr-tui/config.yml` (Ubuntu) or `%AppData%\decsr-tui\config.yml` (Windows):
 
 ```yaml
-theme: auto                               # auto | dark | light
+theme: auto                               # auto | galaxy | dark | light
 refresh:
   gitSeconds: 2                           # git status poll interval (> 0)
   agentMillis: 500                        # session file poll interval (> 0)
@@ -284,7 +284,7 @@ customCommands:
     output: popup                         # log (default) | popup | terminal
 ```
 
----
+<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
 ## Troubleshooting & Contributing
 
@@ -292,7 +292,7 @@ customCommands:
 <summary><b>Common questions &amp; fixes (empty sessions, colours, PATH, uninstall)</b></summary>
 
 - **Empty Agents panel:** Sessions match your repository working directory (including linked worktrees). Ensure `decsr-tui` opened the matching repo directory and your runner is enabled under `agents:`.
-- **Colours or glyphs:** Use a truecolor terminal (on Windows, prefer **Windows Terminal**). Set `--theme dark` / `--theme light` or `NO_COLOR=1` (switches Activity Bar icons to clean ASCII `E S G C A P`).
+- **Colours or glyphs:** Use a truecolor terminal (on Windows, prefer **Windows Terminal**). Set `--theme galaxy` / `--theme dark` / `--theme light` or `NO_COLOR=1` (switches Activity Bar icons to clean ASCII `E S G C A P`).
 - **`command not found`:** Add `~/.local/bin` (Ubuntu) or `%LOCALAPPDATA%\Programs\decsr-tui` (Windows) to your `PATH`.
 
 </details>

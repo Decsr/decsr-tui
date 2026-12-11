@@ -126,19 +126,20 @@ func (m *Model) headerLine() string {
 	if m.w < stackBelowW {
 		left = renderNarrowActivities(m.activity, m.w)
 	} else {
-		left = ui.Wordmark("decsr") + sDim.Render(" · ") + sBold.Render(repoName(m.repo))
+		left = ui.Wordmark("DECSR")
 		if m.activity < numActivities {
-			lbl := activityIcon(m.activity) + " " + activitySpecs[m.activity].short
+			lbl := strings.ToUpper(activitySpecs[m.activity].short)
 			if !m.sidebarOpen {
-				lbl += " (hidden)"
+				lbl += " (HIDDEN)"
 			}
-			left += "  " + sDim.Render(lbl)
+			left += sBorder.Render("  ▌ ") + lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(lbl)
 		}
+		left += sDim.Render(" · " + repoName(m.repo))
 	}
 	leftUsed := 2 + lenW(left)
 	rightBudget := max(m.w-leftUsed-2, 0)
 	right := m.headerRight(rightBudget)
-	return ui.Header(left, right, m.w)
+	return paintBar(ui.Header(left, right, m.w), m.w, ui.GalaxyPanelBg)
 }
 
 func (m *Model) headerRight(budget int) string {
@@ -367,6 +368,7 @@ func (m *Model) bottomBar(w int) string {
 	if w <= 0 {
 		return ""
 	}
+	var out string
 	if n, ok := m.activeNotice(); ok {
 		anchor := keycap("?") + sDim.Render(" help")
 		aw := lenW(anchor)
@@ -380,12 +382,15 @@ func (m *Model) bottomBar(w int) string {
 			msg = " " + ui.ResultLine(n.kind, text)
 		}
 		if w <= aw+4 {
-			return ansi.Truncate(msg, w, "")
+			out = ansi.Truncate(msg, w, "")
+		} else {
+			gap := max(w-lenW(msg)-aw, 1)
+			out = ansi.Truncate(msg+strings.Repeat(" ", gap)+anchor, w, "")
 		}
-		gap := max(w-lenW(msg)-aw, 1)
-		return ansi.Truncate(msg+strings.Repeat(" ", gap)+anchor, w, "")
+	} else {
+		out = m.hints(w)
 	}
-	return m.hints(w)
+	return paintBar(out, w, ui.GalaxyPanelBg)
 }
 
 // ---- help ----

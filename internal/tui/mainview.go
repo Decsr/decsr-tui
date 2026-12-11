@@ -487,15 +487,23 @@ func (m *Model) mainLines(w, h int) (lines []string, scrolls bool) {
 	return m.main.render(w, m.spinFrame()), true
 }
 
-// emptyMain is the pane when nothing is selected: the decsr logo and tagline.
+// emptyMain is the pane when nothing is selected: the decsr logo, starfield and tagline.
 func (m *Model) emptyMain(w, h int) []string {
 	var lines []string
-	if w >= ui.LogoWidth+2 && h >= 5 {
-		for _, l := range ui.Logo(false) {
+	switch {
+	case w >= 48 && h >= 9:
+		lines = append(lines, centerLine(renderStars(logoStarsTop), w))
+		for i, l := range ui.Logo(ui.IsGalaxy()) {
+			lines = append(lines, centerLine(renderStars(logoStarsLeft[i])+l+renderStars(logoStarsRight[i]), w))
+		}
+		lines = append(lines, centerLine(renderStars(logoStarsBottom), w))
+		lines = append(lines, "", centerLine(sDim.Render(ui.Tagline), w))
+	case w >= ui.LogoWidth+2 && h >= 5:
+		for _, l := range ui.Logo(ui.IsGalaxy()) {
 			lines = append(lines, centerLine(l, w))
 		}
 		lines = append(lines, "", centerLine(sDim.Render(ui.Tagline), w))
-	} else {
+	default:
 		lines = []string{sDim.Render(ansi.Truncate(ui.Tagline, w, ""))}
 	}
 	return append(make([]string, max((h-len(lines))/2, 0)), lines...)

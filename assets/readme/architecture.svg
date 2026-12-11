@@ -5,7 +5,7 @@
   <desc id="arch-desc">Three-stage diagram showing read-only local agent sessions, git repos, and skills/MCP metadata flowing into the decsr-tui Go binary and rendering the 6-view VS Code Right-Sidebar TUI with zero network access.</desc>
 
   <rect width="1200" height="340" rx="22" fill="#0b1426"/>
-  <rect x="1" y="1" width="1198" height="338" rx="21" fill="none" stroke="#2f4270" stroke-width="2"/>
+  <rect x="1" y="1" width="1198" height="338" rx="21" fill="none" stroke="#22335a" stroke-width="2"/>
 
   <!-- Header -->
   <g transform="translate(52 44)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
@@ -15,14 +15,14 @@
 
   <!-- Column 1: Local Sources (x=52, w=336) -->
   <g transform="translate(52 104)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-    <rect x="0" y="0" width="336" height="200" rx="14" fill="#101b33" stroke="#2f4270" stroke-width="1.5"/>
-    <text x="20" y="30" font-size="14" font-weight="700" fill="#9fb0d4">LOCAL SOURCES (READ-ONLY)</text>
+    <rect x="0" y="0" width="336" height="200" rx="14" fill="#101c36" stroke="#22335a" stroke-width="1.5"/>
+    <text x="20" y="30" font-size="14" font-weight="700" fill="#8a9bc2">LOCAL SOURCES (READ-ONLY)</text>
 
     <g font-size="15" fill="#d5e0f7">
       <text x="20" y="64"><tspan fill="#D97757">✳</tspan> ~/.claude/projects/</text>
       <text x="20" y="94"><tspan fill="#10a37f">◎</tspan> ~/.codex/sessions/</text>
       <text x="20" y="124"><tspan fill="#f5c542">⬡</tspan> opencode.db (RO)</text>
-      <text x="20" y="154"><tspan fill="#7c9cff">✦</tspan> ~/.gemini/antigravity-cli</text>
+      <text x="20" y="154"><tspan fill="#4a86ff">✦</tspan> ~/.gemini/antigravity-cli</text>
       <text x="20" y="182" fill="#6ff2b4">◈ Repo git · Skills · MCP</text>
     </g>
   </g>
@@ -34,9 +34,9 @@
 
   <!-- Column 2: decsr-tui Core (x=434, w=332) -->
   <g transform="translate(434 104)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
-    <rect x="0" y="0" width="332" height="200" rx="14" fill="#152447" stroke="#7c9cff" stroke-width="2"/>
+    <rect x="0" y="0" width="332" height="200" rx="14" fill="#152447" stroke="#4a86ff" stroke-width="2"/>
     <text x="20" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#e8f1ff">decsr-tui</text>
-    <text x="132" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" fill="#7c9cff">Go binary</text>
+    <text x="132" y="32" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" fill="#4a86ff">Go binary</text>
 
     <g font-size="16" fill="#d5e0f7">
       <text x="20" y="66"><tspan fill="#6ff2b4">●</tspan> Never spawns agent CLIs</text>
@@ -54,15 +54,15 @@
 
   <!-- Column 3: Terminal UI Outputs (x=812, w=336) -->
   <g transform="translate(812 104)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-    <rect x="0" y="0" width="336" height="200" rx="14" fill="#101b33" stroke="#2f4270" stroke-width="1.5"/>
-    <text x="20" y="30" font-size="14" font-weight="700" fill="#9fb0d4">VS CODE RIGHT-SIDEBAR UI</text>
+    <rect x="0" y="0" width="336" height="200" rx="14" fill="#101c36" stroke="#22335a" stroke-width="1.5"/>
+    <text x="20" y="30" font-size="14" font-weight="700" fill="#8a9bc2">VS CODE RIGHT-SIDEBAR UI</text>
 
     <g font-size="14" fill="#d5e0f7">
-      <text x="20" y="64"><tspan fill="#7c9cff" font-weight="700">1–2</tspan>  Explorer &amp; git grep</text>
+      <text x="20" y="64"><tspan fill="#4a86ff" font-weight="700">1–2</tspan>  Explorer &amp; git grep</text>
       <text x="20" y="94"><tspan fill="#6ff2b4" font-weight="700">3–4</tspan>  SCM &amp; Compare diff</text>
       <text x="20" y="124"><tspan fill="#ffd166" font-weight="700">5–6</tspan>  Agents &amp; Plugins / MCP</text>
       <text x="20" y="154"><tspan fill="#5ee0ff" font-weight="700">Ctrl+B / P</tspan>  Sidebar · Cmds</text>
-      <text x="20" y="182"><tspan fill="#7c9cff" font-weight="700">--dock</tspan>  Right-rail Flight Deck</text>
+      <text x="20" y="182"><tspan fill="#4a86ff" font-weight="700">--dock</tspan>  Right-rail Flight Deck</text>
     </g>
   </g>
 </svg>

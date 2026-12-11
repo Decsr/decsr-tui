@@ -134,7 +134,7 @@ func TestHeaderShowsActivityAndRepo(t *testing.T) {
 	m := workspaceModel(t)
 	resize(m, 120, 24)
 	h := ansi.Strip(m.headerLine())
-	if !strings.Contains(h, "Source Control") || !strings.Contains(h, "decsr") {
+	if !strings.Contains(h, "SOURCE CONTROL") || !strings.Contains(h, "DECSR") {
 		t.Fatalf("wide header lacks view/brand: %q", h)
 	}
 	resize(m, 60, 24)

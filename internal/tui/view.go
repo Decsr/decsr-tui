@@ -437,7 +437,7 @@ func (m *Model) View() string {
 	if m.popup != nil {
 		v = ui.PlaceOverlay(v, m.popupBox(m.w, m.h), m.w, m.h)
 	}
-	return fitView(v, m.w, m.h)
+	return paintBackground(fitView(v, m.w, m.h), m.w, m.h)
 }
 
 // gitBody renders each layout rectangle into bodyH rows of m.w cells,
@@ -488,7 +488,7 @@ func tooSmallView(w, h int) string {
 		ls = append(ls, centerLine(sText.Render(l), w))
 	}
 	ls = append(make([]string, max((h-len(ls))/2, 0)), ls...)
-	return strings.Join(exact(ls, w, h), "\n")
+	return paintBackground(strings.Join(exact(ls, w, h), "\n"), w, h)
 }
 
 func fitView(s string, w, h int) string {

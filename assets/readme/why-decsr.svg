@@ -5,11 +5,11 @@
   <desc id="why-desc">Side-by-side comparison showing why decsr-tui with its VS Code Right-Sidebar and step provenance outperforms switching between raw agent logs and separate git CLIs.</desc>
 
   <rect width="1200" height="360" rx="22" fill="#0b1426"/>
-  <rect x="1" y="1" width="1198" height="358" rx="21" fill="none" stroke="#2f4270" stroke-width="2"/>
+  <rect x="1" y="1" width="1198" height="358" rx="21" fill="none" stroke="#22335a" stroke-width="2"/>
 
   <!-- Header -->
   <g transform="translate(52 46)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
-    <text x="0" y="0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700" letter-spacing="1.4" fill="#7c9cff">THE ADVANTAGE</text>
+    <text x="0" y="0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700" letter-spacing="1.4" fill="#4a86ff">THE ADVANTAGE</text>
     <text x="0" y="38" font-size="32" font-weight="800" fill="#e8f1ff">One cohesive workspace instead of tab-hopping</text>
   </g>
 
@@ -28,7 +28,7 @@
 
   <!-- Center Arrow -->
   <g transform="translate(588 202)">
-    <path d="M0 14 L22 14 M15 6 L24 14 L15 22" fill="none" stroke="#7c9cff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M0 14 L22 14 M15 6 L24 14 L15 22" fill="none" stroke="#4a86ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 
   <!-- Right Card: With decsr-tui -->
@@ -38,7 +38,7 @@
 
     <g font-size="17" fill="#e8f1ff">
       <text x="24" y="74"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  Live agent tree, tokens, context &amp; costs</text>
-      <text x="24" y="110"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  Verified <tspan font-family="ui-monospace, monospace" fill="#ffd166">✳ ◎ ⬡ ✦</tspan> marks + <tspan font-family="ui-monospace, monospace" fill="#7c9cff">Y</tspan> step jump</text>
+      <text x="24" y="110"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  Verified <tspan font-family="ui-monospace, monospace" fill="#ffd166">✳ ◎ ⬡ ✦</tspan> marks + <tspan font-family="ui-monospace, monospace" fill="#4a86ff">Y</tspan> step jump</text>
       <text x="24" y="146"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  VS Code sidebar: Explorer, Search, Compare</text>
       <text x="24" y="182"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  Skills, Plugins &amp; MCP view (secret-redacted)</text>
     </g>

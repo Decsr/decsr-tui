@@ -41,10 +41,10 @@ func main() {
 	sessionFile := flag.String("session-file", "", "file containing the single active session id to track")
 	dock := flag.Bool("dock", false, "compact right-rail Flight Deck layout starting on Agents with follow on")
 	cfgPath := flag.String("config", "", "config file (default: $"+config.Env+" or the user config dir)")
-	theme := flag.String("theme", "", "colour theme: auto, dark or light (default: the config's theme, else auto)")
+	theme := flag.String("theme", "", "colour theme: auto, galaxy, dark or light (default: the config's theme, else auto)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|dark|light] [--version] [repo-dir]")
+		fmt.Fprintln(os.Stderr, "usage: decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|galaxy|dark|light] [--version] [repo-dir]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -70,7 +70,7 @@ func main() {
 		mode = *theme
 	}
 	if !ui.ValidTheme(mode) {
-		fmt.Fprintf(os.Stderr, "decsr-tui: theme %q is not auto, dark or light\n", mode)
+		fmt.Fprintf(os.Stderr, "decsr-tui: theme %q is not auto, galaxy, dark or light\n", mode)
 		os.Exit(1)
 	}
 	ui.Apply(mode, nil) // before the program starts: the terminal query must not race the input loop

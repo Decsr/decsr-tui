@@ -41,7 +41,7 @@ type Config struct {
 		GitSeconds  int `yaml:"gitSeconds"`
 		AgentMillis int `yaml:"agentMillis"`
 	} `yaml:"refresh"`
-	Theme          string   `yaml:"theme"` // auto (default) | dark | light
+	Theme          string   `yaml:"theme"` // auto (default) | galaxy | dark | light
 	Agents         []string `yaml:"agents"`
 	CustomCommands []Custom `yaml:"customCommands"`
 
@@ -123,7 +123,7 @@ func in(list []string, s string) bool {
 
 func (c *Config) validate() error {
 	if !ui.ValidTheme(c.Theme) {
-		return fmt.Errorf("theme %q is not auto, dark or light", c.Theme)
+		return fmt.Errorf("theme %q is not auto, galaxy, dark or light", c.Theme)
 	}
 	if c.Refresh.GitSeconds <= 0 || c.Refresh.AgentMillis <= 0 {
 		return errors.New("refresh.gitSeconds and refresh.agentMillis must be positive")

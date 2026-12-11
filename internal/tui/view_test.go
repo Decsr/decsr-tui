@@ -97,7 +97,7 @@ func TestHeaderShowsRunnerChip(t *testing.T) {
 	m := newTestModel(t, fakeAgent())
 	pump(m, agentTickMsg{})
 	head := ansi.Strip(strings.Split(m.View(), "\n")[0])
-	for _, want := range []string{"decsr", "main", "claude", runnerGlyph("claude", iconsUnicode)} {
+	for _, want := range []string{"DECSR", "main", "claude", runnerGlyph("claude", iconsUnicode)} {
 		if !strings.Contains(head, want) {
 			t.Fatalf("header %q lacks %q", head, want)
 		}

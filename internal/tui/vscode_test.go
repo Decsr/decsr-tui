@@ -6,7 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
+
 	"github.com/Decsr/decsr-tui/internal/plugins"
+	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
 func TestExplorerTreeHiddenToggleAndPreview(t *testing.T) {
@@ -142,5 +147,57 @@ func TestSCMAccordionFoldUnfold(t *testing.T) {
 	press(m, "enter")
 	if m.scm.collapsed[secChanges] {
 		t.Fatal("second enter on CHANGES header should expand it")
+	}
+}
+
+func TestGalaxyHeaderStarfieldAndPainting(t *testing.T) {
+	t.Cleanup(func() { ui.Apply(ui.ThemeGalaxy, nil) })
+	ui.Apply(ui.ThemeGalaxy, nil)
+	m := newTestModel(t, nil)
+	resize(m, 120, 32)
+
+	hdr := ansi.Strip(m.headerLine())
+	if !strings.Contains(hdr, "DECSR") || !strings.Contains(hdr, "SOURCE CONTROL") {
+		t.Fatalf("wide headerLine should show uppercase DECSR and view name: %q", hdr)
+	}
+
+	// Narrow mode must keep clickable icon bounds aligned.
+	resize(m, 70, 24)
+	bounds := narrowActivityBounds(70)
+	if len(bounds) != int(numActivities) || bounds[actCompare].start <= bounds[actSCM].end {
+		t.Fatalf("unexpected narrow activity bounds: %+v", bounds)
+	}
+
+	// Starfield logo renders when wide enough.
+	empty := strings.Join(m.emptyMain(60, 20), "\n")
+	if !strings.Contains(ansi.Strip(empty), "✦") || !strings.Contains(ansi.Strip(empty), "█") {
+		t.Fatalf("emptyMain should render starfield and block logo:\n%s", ansi.Strip(empty))
+	}
+
+	// Check TrueColor painting directly on view & bar widths.
+	orig := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(orig) })
+
+	painted := paintBackground("hi\nthere", 40, 10)
+	rows := strings.Split(painted, "\n")
+	if len(rows) != 10 {
+		t.Fatalf("paintBackground rows = %d, want 10", len(rows))
+	}
+	for i, r := range rows {
+		if got := ansi.StringWidth(r); got != 40 {
+			t.Fatalf("row %d width = %d, want 40", i, got)
+		}
+		if !strings.Contains(r, "48;2;11;20;38") {
+			t.Fatalf("row %d missing GalaxyBg SGR sequence: %q", i, r)
+		}
+	}
+
+	bar := paintBar("DECSR", 30, ui.GalaxyPanelBg)
+	if ansi.StringWidth(bar) != 30 {
+		t.Fatalf("paintBar width = %d, want 30", ansi.StringWidth(bar))
+	}
+	if !strings.Contains(bar, "48;2;16;28;54") {
+		t.Fatalf("paintBar missing GalaxyPanelBg SGR sequence: %q", bar)
 	}
 }

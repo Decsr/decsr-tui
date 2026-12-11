@@ -31,15 +31,36 @@ func plain(s string) string { return ansi.Strip(s) }
 
 func TestTokensDarkValues(t *testing.T) {
 	want := map[string]string{
-		Text.Dark: "#d5e0f7", Muted.Dark: "#7d8db3", Border.Dark: "#2f4270",
-		Accent.Dark: "#7c9cff", OK.Dark: "#6ff2b4", Warn.Dark: "#ffd166",
+		Text.Dark: "#d5e0f7", Muted.Dark: "#8a9bc2", Border.Dark: "#22335a",
+		Accent.Dark: "#4a86ff", OK.Dark: "#6ff2b4", Warn.Dark: "#ffd166",
 		Fail.Dark: "#ff5c7a", Sel.Dark: "#1c2b4d", Claude.Dark: "#D97757", DeepSeek.Dark: "#4D6BFE",
 		DiffAdd.Dark: "#1b383d", DiffDel.Dark: "#372135",
+		string(GalaxyBg): "#0b1426", string(GalaxyPanelBg): "#101c36",
 	}
 	for got, w := range want {
 		if got != w {
 			t.Errorf("dark token = %s, want %s", got, w)
 		}
+	}
+}
+
+func TestApplyGalaxyMode(t *testing.T) {
+	t.Cleanup(func() { Apply(ThemeGalaxy, nil) })
+	Apply(ThemeGalaxy, nil)
+	if !IsDark() || !IsGalaxy() {
+		t.Fatalf("galaxy: IsDark=%v IsGalaxy=%v, want true true", IsDark(), IsGalaxy())
+	}
+	Apply(ThemeDark, nil)
+	if !IsDark() || IsGalaxy() {
+		t.Fatalf("dark: IsDark=%v IsGalaxy=%v, want true false", IsDark(), IsGalaxy())
+	}
+	Apply(ThemeLight, nil)
+	if IsDark() || IsGalaxy() {
+		t.Fatalf("light: IsDark=%v IsGalaxy=%v, want false false", IsDark(), IsGalaxy())
+	}
+	Apply(ThemeAuto, func() (bool, bool) { return false, false })
+	if !IsDark() || !IsGalaxy() {
+		t.Fatalf("auto fallback: IsDark=%v IsGalaxy=%v, want true true", IsDark(), IsGalaxy())
 	}
 }
 
@@ -122,7 +143,7 @@ func TestApplyLightWinsInsideTmux(t *testing.T) {
 }
 
 func TestValidTheme(t *testing.T) {
-	for _, ok := range []string{"", "auto", "dark", "light", " Dark "} {
+	for _, ok := range []string{"", "auto", "galaxy", "dark", "light", " Dark ", " GALAXY "} {
 		if !ValidTheme(ok) {
 			t.Errorf("%q should be valid", ok)
 		}
@@ -277,7 +298,7 @@ func TestCardVariantsDiffer(t *testing.T) {
 	if !strings.Contains(c, "255;92;12") {
 		t.Errorf("failed card lacks the Fail colour: %q", c)
 	}
-	if !strings.Contains(b, "124;156;255") {
+	if !strings.Contains(b, "73;134;255") && !strings.Contains(b, "74;134;255") {
 		t.Errorf("selected card lacks the Accent colour: %q", b)
 	}
 }
