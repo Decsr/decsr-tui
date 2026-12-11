@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="why-title why-desc">
+  <title id="why-title">Why use decsr-tui: Before vs After</title>
+  <desc id="why-desc">Comparison showing the advantages of decsr-tui over juggling separate agent terminals and git commands: unified live agent tree, exact step-to-file provenance marks, hunk/line staging, and read-only safety.</desc>
+
+  <rect width="1200" height="360" rx="22" fill="#0b1426"/>
+  <rect x="1" y="1" width="1198" height="358" rx="21" fill="none" stroke="#2f4270" stroke-width="2"/>
+
+  <!-- Header -->
+  <g transform="translate(52 46)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <text x="0" y="0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700" letter-spacing="1.4" fill="#7c9cff">THE ADVANTAGE</text>
+    <text x="0" y="38" font-size="34" font-weight="800" fill="#e8f1ff">Stop tab-hopping between opaque agent logs and git</text>
+  </g>
+
+  <!-- Left Card: Without decsr-tui -->
+  <g transform="translate(52 108)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect x="0" y="0" width="528" height="216" rx="14" fill="#10192e" stroke="#3a273c" stroke-width="1.5"/>
+    <text x="24" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700" fill="#ff5c7a">✕  WITHOUT DECSR-TUI</text>
+
+    <g font-size="19" fill="#b4c0dc">
+      <text x="24" y="74">•  Scrolling raw terminal output to guess progress</text>
+      <text x="24" y="110">•  Hidden subagent edits across multiple worktrees</text>
+      <text x="24" y="146">•  No link between an agent step and a git diff</text>
+      <text x="24" y="182">•  Risky blind git add -A before verifying changes</text>
+    </g>
+  </g>
+
+  <!-- Arrow -->
+  <g transform="translate(590 202)">
+    <path d="M0 14 L20 14 M13 6 L22 14 L13 22" fill="none" stroke="#7c9cff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Right Card: With decsr-tui -->
+  <g transform="translate(620 108)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect x="0" y="0" width="528" height="216" rx="14" fill="#111f3d" stroke="#2f6f66" stroke-width="1.5"/>
+    <text x="24" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="700" fill="#6ff2b4">✓  WITH DECSR-TUI</text>
+
+    <g font-size="19" fill="#e8f1ff">
+      <text x="24" y="74"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  Live tree of sessions, subagents, tokens &amp; context</text>
+      <text x="24" y="110"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  Verified <tspan font-family="ui-monospace, monospace" fill="#ffd166">✳ ◎ ⬡ ✦</tspan> marks + <tspan font-family="ui-monospace, monospace" fill="#7c9cff">Y</tspan> instant step ↔ diff jump</text>
+      <text x="24" y="146"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  Stage files, hunks, or single lines in one screen</text>
+      <text x="24" y="182"><tspan fill="#6ff2b4" font-weight="700">✓</tspan>  100% read-only on agent files · zero network calls</text>
+    </g>
+  </g>
+</svg>
