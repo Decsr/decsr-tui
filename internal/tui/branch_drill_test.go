@@ -35,7 +35,7 @@ func TestBranchDrillDown(t *testing.T) {
 		t.Fatalf("drill subjects %q", got)
 	}
 	v := plain(m)
-	if !strings.Contains(v, "4 Branches › feat") || strings.Contains(v, "Remotes") {
+	if !strings.Contains(v, "Branches › feat") || strings.Contains(v, "Remotes") {
 		t.Fatalf("title in\n%s", v)
 	}
 	if f := lastLine(m); !strings.Contains(f, "files") || !strings.Contains(f, "copy") {
@@ -75,7 +75,7 @@ func TestTagDrillDown(t *testing.T) {
 	if got := drillSubjects(m); !strings.HasPrefix(got, "M ") {
 		t.Fatalf("drill subjects %q", got)
 	}
-	if v := plain(m); !strings.Contains(v, "4 Branches › v1") {
+	if v := plain(m); !strings.Contains(v, "Branches › v1") {
 		t.Fatalf("title in\n%s", v)
 	}
 }
@@ -267,25 +267,21 @@ func TestDrillFilter(t *testing.T) {
 
 func TestBranchTabsFitOrGo(t *testing.T) {
 	m := graphModel(t)
-	for W := 30; W <= 56; W++ {
+	for W := 30; W <= 60; W++ {
 		box := ansi.Strip(m.panelBox(panelRect{id: pBranches, rect: rect{w: W, h: 12}}))
 		ls := strings.Split(box, "\n")
-		all := true
-		for _, n := range tabNames {
-			all = all && strings.Contains(box, n)
-		}
+		fullOK := strings.Contains(box, "Worktrees") && strings.Contains(box, "Commits")
+		compactOK := strings.Contains(box, "Branch") && strings.Contains(box, "Commits")
 		tabRow := ""
-		for _, l := range ls {
-			if strings.Contains(l, "Local") {
-				tabRow = l
-			}
+		if len(ls) > 1 {
+			tabRow = ls[1]
 		}
-		fits := all && !strings.Contains(tabRow, "…")
-		gone := !strings.Contains(box, "Remotes") && strings.Contains(ls[0], "· Local")
+		fits := (fullOK || compactOK) && !strings.Contains(tabRow, "…")
+		gone := !strings.Contains(box, "Remotes") && !strings.Contains(box, "Remote") && strings.Contains(ls[0], "History · Local")
 		if !fits && !gone {
 			t.Fatalf("W=%d neither whole nor gone:\n%s", W, box)
 		}
-		if W == 56 && !fits || W == 30 && !gone {
+		if W == 60 && !fits || W == 30 && !gone {
 			t.Fatalf("W=%d fits %v gone %v:\n%s", W, fits, gone, box)
 		}
 	}
@@ -295,14 +291,9 @@ func TestBranchTabsBoundary(t *testing.T) {
 	m := graphModel(t)
 	bar := func(W int) bool {
 		box := ansi.Strip(m.panelBox(panelRect{id: pBranches, rect: rect{w: W, h: 12}}))
-		for _, n := range tabNames {
-			if !strings.Contains(box, n) {
-				return false
-			}
-		}
-		return true
+		return strings.Contains(box, "Commits") && (strings.Contains(box, "Worktrees") || strings.Contains(box, "Tree"))
 	}
-	if !bar(40) || bar(39) {
-		t.Fatalf("bar at 40: %v, at 39: %v", bar(40), bar(39))
+	if !bar(44) || bar(43) {
+		t.Fatalf("bar at 44: %v, at 43: %v", bar(44), bar(43))
 	}
 }

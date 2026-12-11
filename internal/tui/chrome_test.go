@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -78,7 +77,7 @@ func TestHeaderDropsWholeItems(t *testing.T) {
 	m.head.Ahead = 2
 	m.state = git.Rebasing
 	m.net = &netOp{name: "fetch", cancel: func() {}}
-	items := []string{"decsr", "main", "REBASING", "fetch", "↑2", "decsr · " + filepath.Base(m.repo.Dir), "claude"}
+	items := []string{"◆", "main", "REBASING", "fetch", "↑2", "claude"}
 	present := func(w int) []bool {
 		resize(m, w, 24)
 		h := ansi.Strip(m.headerLine())
@@ -91,9 +90,18 @@ func TestHeaderDropsWholeItems(t *testing.T) {
 		}
 		return out
 	}
-	// the wordmark and the repo name share "decsr", so the repo item is the
-	// full "decsr · name" form and the wordmark is checked at 30
 	var prev []bool
+	prevBand := func(w int) int {
+		switch {
+		case w >= 80:
+			return 2
+		case w >= 42:
+			return 1
+		default:
+			return 0
+		}
+	}
+	lastBand := -1
 	for w := 200; w >= 30; w-- {
 		cur := present(w)
 		missing := false
@@ -103,7 +111,8 @@ func TestHeaderDropsWholeItems(t *testing.T) {
 			} else if missing {
 				t.Fatalf("w=%d: item %q present after a missing one: %v", w, items[i], cur)
 			}
-			if prev != nil && !prev[i] && ok {
+			b := prevBand(w)
+			if prev != nil && b == lastBand && !prev[i] && ok {
 				t.Fatalf("w=%d: item %q came back", w, items[i])
 			}
 		}
@@ -111,9 +120,10 @@ func TestHeaderDropsWholeItems(t *testing.T) {
 			t.Fatalf("w=200: not every item present: %v", cur)
 		}
 		if w == 30 && !cur[0] {
-			t.Fatalf("w=30: no wordmark")
+			t.Fatalf("w=30: no brand glyph")
 		}
 		prev = cur
+		lastBand = prevBand(w)
 	}
 }
 

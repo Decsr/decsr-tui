@@ -84,8 +84,8 @@ func (m *Model) statusBody(w, h int) []string {
 	sessRows := m.dashSessionRows(w)
 	keys := []string{
 		ui.PaneLabel("Keys", false, w),
-		tipsRow(w, "2 agents", "3 files", "4 branches", "5 commits", "6 stash"),
-		tipsRow(w, "enter deeper", "esc back", "+ _ screen mode", "? help", "q quit"),
+		tipsRow(w, "1 changes", "2 agents", "3 history", "[ ] sub-views", "tab pane"),
+		tipsRow(w, "ctrl+p commands", "/ filter", "+ _ zoom", "? help", "q quit"),
 	}
 	build := func(withKeys bool, nSess int, withLogo bool) []string {
 		var out []string

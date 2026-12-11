@@ -113,7 +113,7 @@ func TestAgentsTreeRows(t *testing.T) {
 	v := plain(m)
 	g := runnerGlyph("claude", iconsUnicode)
 	for _, want := range []string{"▾ ● " + g + " Fix login", "├", "Explore · map the auth code", "└", "Plan", "▸ ○ " + g + " Add tests",
-		pn(pAgent) + " · follow", "44k", "3.1k"} {
+		"Sessions · follow", "44k", "3.1k"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
@@ -218,14 +218,23 @@ func TestAgentsFollowAcrossSessions(t *testing.T) {
 func TestFollowKeepsFocusAndPopup(t *testing.T) {
 	src := twoSessions()
 	m := agentsModel(t, src)
-	press(m, "/")
+	press(m, "?")
 	if m.popup == nil {
-		t.Fatal("the filter input should be open")
+		t.Fatal("the help popup should be open")
 	}
 	addRunningSub(src, "live1", "sa3")
 	tick(m)
 	if m.popup == nil || m.focus != pFiles || selKey(m) != subKey("live1", "sa3") {
 		t.Fatalf("popup %v focus %d row %q", m.popup != nil, m.focus, selKey(m))
+	}
+	press(m, "esc", "/")
+	if !m.filtering {
+		t.Fatal("inline filter should be active")
+	}
+	addRunningSub(src, "live1", "sa4")
+	tick(m)
+	if !m.filtering || m.focus != pFiles || selKey(m) != subKey("live1", "sa4") {
+		t.Fatalf("filtering %v focus %d row %q", m.filtering, m.focus, selKey(m))
 	}
 }
 
@@ -261,7 +270,7 @@ func TestAgentsHeaderStrip(t *testing.T) {
 		t.Fatalf("header %q", h)
 	}
 	e := newTestModel(t, nil)
-	if h := ansi.Strip(strings.Split(e.View(), "\n")[0]); !strings.Contains(h, "no agent session") {
+	if h := ansi.Strip(strings.Split(e.View(), "\n")[0]); strings.Contains(h, "claude") {
 		t.Fatalf("header %q", h)
 	}
 }
@@ -278,7 +287,7 @@ func TestMouseSelectionStopsFollow(t *testing.T) {
 			pr = p
 		}
 	}
-	pump(m, tea.MouseMsg{X: pr.x + 3, Y: pr.y + 1 + 2, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	pump(m, tea.MouseMsg{X: pr.x + 3, Y: pr.y + 1 + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	if selKey(m) != "live1" || m.agents.follow {
 		t.Fatalf("row %q follow %v", selKey(m), m.agents.follow)
 	}
@@ -559,7 +568,7 @@ func TestDrillIntoSteps(t *testing.T) {
 		t.Fatalf("rows %q, want %q", got, want)
 	}
 	v := plain(m)
-	for _, want := range []string{pn(pAgent) + " › Explore", "Steps", "Files"} {
+	for _, want := range []string{"Sessions › Explore", "Steps", "Files"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("view lacks %q:\n%s", want, v)
 		}
@@ -740,7 +749,7 @@ func TestDrillEmptyNode(t *testing.T) {
 	m.agents.list.key = subKey("e1", "sa1")
 	press(m, "enter")
 	d := m.agents.drill
-	if d == nil || !strings.Contains(plain(m), "no activity yet") {
+	if d == nil || !strings.Contains(strings.ToLower(plain(m)), "no steps recorded") {
 		t.Fatalf("drill %v:\n%s", d, plain(m))
 	}
 	press(m, "enter")
@@ -748,7 +757,7 @@ func TestDrillEmptyNode(t *testing.T) {
 		t.Fatal("enter on an empty list changed something")
 	}
 	press(m, "]")
-	if !strings.Contains(plain(m), "no file changes") {
+	if !strings.Contains(strings.ToLower(plain(m)), "no file edits") {
 		t.Fatalf("no empty text:\n%s", plain(m))
 	}
 }
@@ -807,7 +816,7 @@ func TestMouseInDrillStopsFollow(t *testing.T) {
 		}
 	}
 	o, _ := m.panelOpts(pr)
-	row := 3 // below the header and notice lines and the top border
+	row := 2 // below the 1-row top bar and top panel border
 	if len(o.Tabs) > 0 {
 		row++
 	}

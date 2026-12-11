@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-     width="1200" height="360" viewBox="0 0 1200 360"
+     width="1200" height="380" viewBox="0 0 1200 380"
      role="img" aria-labelledby="hero-title hero-desc">
-  <title id="hero-title">decsr-tui — Git Client + Live Coding-Agent Watcher</title>
-  <desc id="hero-desc">Hero visual for decsr-tui showing its title, supported coding agents (claude, codex, opencode, agy), and a terminal preview linking a live agent node tree to git file provenance marks and commit graph.</desc>
+  <title id="hero-title">decsr-tui — VS Code-Style Git &amp; Coding-Agent Workspace</title>
+  <desc id="hero-desc">Hero graphic for decsr-tui showing supported agents (claude, codex, opencode, agy) and the VS Code Right-Sidebar terminal layout with left diff preview, collapsible Source Control accordion, and far-right 6-view Activity Bar.</desc>
 
   <defs>
     <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
@@ -17,86 +17,102 @@
   </defs>
 
   <!-- Outer Canvas -->
-  <rect width="1200" height="360" rx="22" fill="url(#bg-grad)"/>
-  <rect x="1" y="1" width="1198" height="358" rx="21" fill="none" stroke="#2f4270" stroke-width="2"/>
-  <rect x="52" y="34" width="120" height="4" rx="2" fill="url(#accent-line)"/>
+  <rect width="1200" height="380" rx="22" fill="url(#bg-grad)"/>
+  <rect x="1" y="1" width="1198" height="378" rx="21" fill="none" stroke="#2f4270" stroke-width="2"/>
+  <rect x="48" y="34" width="120" height="4" rx="2" fill="url(#accent-line)"/>
 
-  <!-- Left Column: Identity & Value -->
-  <g id="title-block" transform="translate(52 58)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
-    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700" letter-spacing="1.6" fill="#7c9cff">TERMINAL WORKSPACE · GIT + LIVE AGENT WATCHER</text>
+  <!-- Left Column (strictly within x=48..540) -->
+  <g id="title-block" transform="translate(48 60)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <text x="0" y="14" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700" letter-spacing="1.2" fill="#7c9cff">TERMINAL WORKSPACE · RIGHT-SIDEBAR TUI</text>
 
-    <text x="0" y="88" font-size="64" font-weight="800" letter-spacing="-1.2" fill="#e8f1ff">decsr-tui</text>
+    <text x="0" y="84" font-size="60" font-weight="800" letter-spacing="-1.2" fill="#e8f1ff">decsr-tui</text>
 
-    <text x="0" y="132" font-size="22" font-weight="500" fill="#d5e0f7">Watch coding agents work, node by node.</text>
-    <text x="0" y="162" font-size="22" font-weight="500" fill="#9fb0d4">Review, stage, and commit their changes in one TUI.</text>
+    <text x="0" y="128" font-size="20" font-weight="500" fill="#d5e0f7">Watch AI agents work, node by node.</text>
+    <text x="0" y="156" font-size="20" font-weight="500" fill="#9fb0d4">Explore, search, compare, commit in one TUI.</text>
 
-    <!-- Supported Agent Pills -->
-    <g id="runner-pills" transform="translate(0 192)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600">
-      <rect x="0" y="0" width="118" height="36" rx="10" fill="#162340" stroke="#2f4270" stroke-width="1.5"/>
-      <text x="16" y="24" fill="#D97757">✳</text>
-      <text x="38" y="24" fill="#d5e0f7">claude</text>
+    <!-- Supported Agent Pills (total width 478px) -->
+    <g id="runner-pills" transform="translate(0 186)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="600">
+      <rect x="0" y="0" width="114" height="36" rx="9" fill="#162340" stroke="#2f4270" stroke-width="1.5"/>
+      <text x="14" y="23" fill="#D97757">✳</text>
+      <text x="34" y="23" fill="#d5e0f7">claude</text>
 
-      <rect x="128" y="0" width="112" height="36" rx="10" fill="#162340" stroke="#2f4270" stroke-width="1.5"/>
-      <text x="144" y="24" fill="#10a37f">◎</text>
-      <text x="166" y="24" fill="#d5e0f7">codex</text>
+      <rect x="124" y="0" width="106" height="36" rx="9" fill="#162340" stroke="#2f4270" stroke-width="1.5"/>
+      <text x="138" y="23" fill="#10a37f">◎</text>
+      <text x="158" y="23" fill="#d5e0f7">codex</text>
 
-      <rect x="250" y="0" width="140" height="36" rx="10" fill="#162340" stroke="#2f4270" stroke-width="1.5"/>
-      <text x="266" y="24" fill="#f5c542">⬡</text>
-      <text x="288" y="24" fill="#d5e0f7">opencode</text>
+      <rect x="240" y="0" width="134" height="36" rx="9" fill="#162340" stroke="#2f4270" stroke-width="1.5"/>
+      <text x="254" y="23" fill="#f5c542">⬡</text>
+      <text x="274" y="23" fill="#d5e0f7">opencode</text>
 
-      <rect x="400" y="0" width="90" height="36" rx="10" fill="#162340" stroke="#7c9cff" stroke-width="1.5"/>
-      <text x="416" y="24" fill="#7c9cff">✦</text>
-      <text x="438" y="24" fill="#e8f1ff">agy</text>
+      <rect x="384" y="0" width="88" height="36" rx="9" fill="#162340" stroke="#7c9cff" stroke-width="1.5"/>
+      <text x="398" y="23" fill="#7c9cff">✦</text>
+      <text x="418" y="23" fill="#e8f1ff">agy</text>
     </g>
 
-    <!-- Metadata Footer -->
-    <text x="0" y="266" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" fill="#7d8db3">Single Go binary · Read-only watcher · Zero network · Ubuntu &amp; Windows</text>
+    <!-- Metadata Footer (compact to stay well left of x=576) -->
+    <text x="0" y="266" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" fill="#7d8db3">Go binary · Read-only · Ubuntu &amp; Windows</text>
   </g>
 
-  <!-- Right Column: Project-Native Mechanism Diagram -->
-  <g id="terminal-proof" transform="translate(626 38)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-    <!-- Terminal Frame -->
-    <rect x="0" y="0" width="522" height="284" rx="14" fill="#091020" stroke="#2f4270" stroke-width="1.5"/>
-    <!-- Header Bar -->
-    <path d="M0 14 Q0 0 14 0 L508 0 Q522 0 522 14 L522 36 L0 36 Z" fill="#131f3b"/>
+  <!-- Right Column: VS Code Right-Sidebar Terminal Mockup (x=576..1152, w=576, h=304) -->
+  <g id="terminal-proof" transform="translate(576 38)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+    <rect x="0" y="0" width="576" height="304" rx="14" fill="#091020" stroke="#2f4270" stroke-width="1.5"/>
+
+    <!-- Window & Status Header Bar -->
+    <path d="M0 14 Q0 0 14 0 L562 0 Q576 0 576 14 L576 36 L0 36 Z" fill="#131f3b"/>
     <circle cx="20" cy="18" r="5" fill="#ff5c7a"/>
     <circle cx="38" cy="18" r="5" fill="#ffd166"/>
     <circle cx="56" cy="18" r="5" fill="#6ff2b4"/>
-    <text x="78" y="23" font-size="15" font-weight="600" fill="#9fb0d4">decsr-tui · main · 6 panels + live pane</text>
+    <text x="76" y="23" font-size="13" font-weight="600" fill="#d5e0f7">◆ decsr · repo</text>
+    <text x="366" y="23" font-size="13" font-weight="600" fill="#4fd6b0">main ↑1</text>
+    <text x="454" y="23" font-size="13" font-weight="600" fill="#7c9cff">✦ agy ●</text>
 
-    <!-- Panel 2: Agents -->
-    <rect x="16" y="50" width="234" height="106" rx="8" fill="#0d172e" stroke="#7c9cff" stroke-width="1.5"/>
-    <text x="28" y="72" font-size="15" font-weight="700" fill="#7c9cff">[2] AGENTS · live</text>
-    <rect x="24" y="80" width="218" height="28" rx="5" fill="#1c2b4d"/>
-    <text x="32" y="99" font-size="16" fill="#e8f1ff"><tspan fill="#D97757">✳</tspan> claude <tspan fill="#6ff2b4">● 18k/200k</tspan></text>
-    <text x="32" y="124" font-size="16" fill="#9fb0d4">  └ <tspan fill="#5ee0ff">◈</tspan> subagent · edit</text>
-    <text x="32" y="146" font-size="15" fill="#7d8db3">  <tspan fill="#7c9cff">✦</tspan> agy · worktree</text>
+    <!-- Left Preview Pane (x=14..318, w=304, h=232) -->
+    <rect x="14" y="46" width="304" height="228" rx="8" fill="#0d172e" stroke="#2f4270" stroke-width="1.5"/>
+    <text x="26" y="68" font-size="13" font-weight="700" fill="#9fb0d4">internal/tui/layout.go</text>
 
-    <!-- Panel 3: Files -->
-    <rect x="16" y="168" width="234" height="100" rx="8" fill="#0d172e" stroke="#2f4270" stroke-width="1.5"/>
-    <text x="28" y="190" font-size="15" font-weight="700" fill="#9fb0d4">[3] FILES · marked</text>
-    <text x="28" y="216" font-size="16" fill="#6ff2b4">M <tspan fill="#d5e0f7">view.go</tspan>     <tspan fill="#D97757">✳</tspan></text>
-    <text x="28" y="239" font-size="16" fill="#6ff2b4">M <tspan fill="#d5e0f7">layout.go</tspan>   <tspan fill="#5ee0ff">◈</tspan></text>
-    <text x="28" y="261" font-size="15" fill="#7d8db3">A <tspan fill="#9fb0d4">agy_test.go</tspan> <tspan fill="#7c9cff">✦</tspan></text>
-
-    <!-- Right Main Pane: Live Diff & Commit Graph -->
-    <rect x="266" y="50" width="240" height="218" rx="8" fill="#0d172e" stroke="#2f4270" stroke-width="1.5"/>
-    <text x="278" y="72" font-size="15" font-weight="700" fill="#d5e0f7">MAIN PANE · step ↔ diff</text>
-
-    <!-- Diff Snippet -->
-    <rect x="276" y="84" width="220" height="24" rx="4" fill="#173836"/>
-    <text x="284" y="101" font-size="15" fill="#6ff2b4">+ scopeTo(sessionID)</text>
-    <rect x="276" y="112" width="220" height="24" rx="4" fill="#3a1c2e"/>
-    <text x="284" y="129" font-size="15" fill="#ff5c7a">- listAllSessions()</text>
+    <rect x="24" y="80" width="284" height="24" rx="4" fill="#173836"/>
+    <text x="32" y="96" font-size="13" fill="#6ff2b4">+ actBar = rect{W-3, 0, 3}</text>
+    <rect x="24" y="108" width="284" height="24" rx="4" fill="#3a1c2e"/>
+    <text x="32" y="124" font-size="13" fill="#ff5c7a">- leftTabsOnly = true</text>
 
     <!-- Provenance Jump Chip -->
-    <rect x="276" y="148" width="220" height="32" rx="6" fill="#1c2b4d" stroke="#7c9cff" stroke-width="1.2"/>
-    <text x="288" y="169" font-size="15" font-weight="700" fill="#ffd166">Y</text>
-    <text x="306" y="169" font-size="15" fill="#e8f1ff">jump step ↔ file/commit</text>
+    <rect x="24" y="144" width="284" height="30" rx="6" fill="#1c2b4d" stroke="#7c9cff" stroke-width="1.2"/>
+    <text x="36" y="164" font-size="13" font-weight="700" fill="#ffd166">Y</text>
+    <text x="56" y="164" font-size="13" fill="#e8f1ff">jump step ↔ file / commit</text>
 
-    <!-- Mini Commit Graph -->
-    <text x="280" y="206" font-size="15" fill="#7c9cff">◯ <tspan fill="#d5e0f7">feat: dock mode</tspan> <tspan fill="#D97757">✳</tspan></text>
-    <text x="280" y="229" font-size="15" fill="#5ee0ff">│ ◯ <tspan fill="#9fb0d4">fix: agy stream</tspan></text>
-    <text x="280" y="252" font-size="15" fill="#6ff2b4">├─╯ <tspan fill="#7d8db3">v0.5.0 tag</tspan></text>
+    <!-- Commit Graph Preview -->
+    <text x="26" y="198" font-size="13" fill="#7c9cff">◯ <tspan fill="#d5e0f7">feat: right sidebar</tspan> <tspan fill="#7c9cff">✦</tspan></text>
+    <text x="26" y="220" font-size="13" fill="#5ee0ff">│ ◯ <tspan fill="#9fb0d4">add compare view</tspan></text>
+    <text x="26" y="242" font-size="13" fill="#6ff2b4">├─╯ <tspan fill="#7d8db3">v0.5.0</tspan></text>
+
+    <!-- Right Sidebar Accordion Pane (x=326..526, w=200, h=228) -->
+    <rect x="326" y="46" width="200" height="228" rx="8" fill="#0d172e" stroke="#7c9cff" stroke-width="1.5"/>
+    <text x="336" y="68" font-size="13" font-weight="700" fill="#e8f1ff">SOURCE CONTROL</text>
+
+    <text x="336" y="92" font-size="12" font-weight="700" fill="#7c9cff">▾ <tspan fill="#d5e0f7">STAGED (1)</tspan></text>
+    <text x="344" y="112" font-size="12" fill="#6ff2b4">M view.go</text>
+
+    <text x="336" y="136" font-size="12" font-weight="700" fill="#7c9cff">▾ <tspan fill="#d5e0f7">CHANGES (2)</tspan></text>
+    <rect x="332" y="144" width="188" height="22" rx="4" fill="#1c2b4d"/>
+    <text x="336" y="159" font-size="12" fill="#ffd166">▌M <tspan fill="#e8f1ff">layout.go</tspan> <tspan fill="#7c9cff">✦</tspan></text>
+    <text x="344" y="179" font-size="12" fill="#ff5c7a">? plugins.go</text>
+
+    <text x="336" y="204" font-size="12" font-weight="700" fill="#7c9cff">▸ <tspan fill="#9fb0d4">COMMITS (20)</tspan></text>
+    <text x="336" y="226" font-size="12" font-weight="700" fill="#7c9cff">▸ <tspan fill="#9fb0d4">BRANCHES (main)</tspan></text>
+    <text x="336" y="248" font-size="12" font-weight="700" fill="#7c9cff">▸ <tspan fill="#9fb0d4">STASH (0)</tspan></text>
+
+    <!-- Far-Right 3-Col Activity Bar (x=532..564, w=32, h=228) -->
+    <rect x="532" y="46" width="32" height="228" rx="8" fill="#101b33" stroke="#2f4270" stroke-width="1.2"/>
+    <text x="541" y="74" font-size="15" fill="#7d8db3">◫</text>
+    <text x="541" y="108" font-size="15" fill="#7d8db3">⌕</text>
+    <rect x="532" y="124" width="3" height="26" fill="#7c9cff"/>
+    <rect x="535" y="124" width="28" height="26" rx="4" fill="#1c2b4d"/>
+    <text x="541" y="142" font-size="15" font-weight="700" fill="#7c9cff">⎇</text>
+    <text x="541" y="178" font-size="15" fill="#7d8db3">⇄</text>
+    <text x="541" y="212" font-size="15" fill="#6ff2b4">✦</text>
+    <text x="541" y="246" font-size="15" fill="#7d8db3">◈</text>
+
+    <!-- Bottom Contextual Bar -->
+    <text x="16" y="293" font-size="12" fill="#7d8db3">Space stage · 1–6 views · Ctrl+B sidebar · Ctrl+P palette · ? help</text>
   </g>
 </svg>

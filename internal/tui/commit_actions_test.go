@@ -103,7 +103,7 @@ func TestRefusalFollowsTheRowsShown(t *testing.T) {
 	if m.commits.all || rowOf(m, "S") == "" {
 		t.Fatalf("all %v, S row %q", m.commits.all, rowOf(m, "S"))
 	}
-	if v := plain(m); !strings.Contains(v, "5 Commits · all") {
+	if v := plain(m); !strings.Contains(v, "COMMITS · all") {
 		t.Fatalf("title lost during the reload:\n%s", v)
 	}
 	selectCommit(t, m, "S")
@@ -201,8 +201,8 @@ func TestTitleSaysAllAt80Columns(t *testing.T) {
 	pump(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	press(m, pk(pCommits), "ctrl+g")
 	for _, l := range strings.Split(plain(m), "\n") {
-		if strings.Contains(l, "5 Commits") {
-			if !strings.Contains(l, "5 Commits · all") || strings.Contains(l, "…") {
+		if strings.Contains(l, "COMMITS") {
+			if !strings.Contains(l, "COMMITS · all") || strings.Contains(l, "…") {
 				t.Fatalf("title line %q", l)
 			}
 			return

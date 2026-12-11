@@ -24,6 +24,7 @@ type PanelOpts struct {
 	Tabs             []string
 	Active           int      // index of the active tab
 	Filter           string   // the filter line shows when this is not empty
+	FilterActive     bool     // live inline filter input is focused (shows even if empty)
 	Body             []string // content rows, already styled
 	Scroll           int      // first visible body row
 	Foot             []string // rows pinned under the body, always visible
@@ -95,7 +96,7 @@ func PanelBodyRows(o PanelOpts, h int) int {
 	if len(o.Tabs) > 0 {
 		head++
 	}
-	if o.Filter != "" {
+	if o.Filter != "" || o.FilterActive {
 		head++
 	}
 	return max(h-2-head-len(o.Foot), 1)
@@ -111,8 +112,10 @@ func drawPanel(o PanelOpts, pw, rows int, padRows bool) string {
 	if len(o.Tabs) > 0 {
 		head = append(head, tabBar(o.Tabs, o.Active, tc))
 	}
-	if o.Filter != "" {
-		head = append(head, fg(Muted).Render("/ ")+fg(Text).Render(o.Filter)+fg(Accent).Render("▏"))
+	if o.FilterActive {
+		head = append(head, fg(Accent).Bold(true).Render("/ ")+fg(Text).Render(o.Filter)+fg(Accent).Render("▏"))
+	} else if o.Filter != "" {
+		head = append(head, fg(Muted).Render("/ ")+fg(Text).Render(o.Filter)+fg(Muted).Render("  (esc clears)"))
 	}
 	first := PanelWindow(o.Scroll, len(o.Body), rows)
 	body := o.Body[first:min(first+rows, len(o.Body))]
@@ -150,7 +153,7 @@ func PanelRows(o PanelOpts) int {
 	if len(o.Tabs) > 0 {
 		head++
 	}
-	if o.Filter != "" {
+	if o.Filter != "" || o.FilterActive {
 		head++
 	}
 	_, h := FrameSize(o.ScreenW, o.ScreenH)
@@ -176,6 +179,34 @@ func tabBar(tabs []string, active int, color lipgloss.TerminalColor) string {
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+// TabSpan is the [Start, End) cell range of one tab pill inside tabBar.
+type TabSpan struct{ Start, End int }
+
+// TabSpans returns the cell ranges of each tab in tabs as drawn by tabBar.
+func TabSpans(tabs []string) []TabSpan {
+	spans := make([]TabSpan, len(tabs))
+	pos := 0
+	for i, t := range tabs {
+		if i > 0 {
+			pos++
+		}
+		w := ansi.StringWidth(t) + 2
+		spans[i] = TabSpan{Start: pos, End: pos + w}
+		pos += w
+	}
+	return spans
+}
+
+// TabHit returns the index of the tab at inner cell column x, or -1 if none.
+func TabHit(tabs []string, x int) int {
+	for i, sp := range TabSpans(tabs) {
+		if x >= sp.Start && x < sp.End {
+			return i
+		}
+	}
+	return -1
 }
 
 func panelTop(o PanelOpts, tc lipgloss.TerminalColor, pw, first, rows, total int) string {

@@ -87,6 +87,39 @@ func (r *Repo) DiffRange(from, to string) (string, error) {
 	return r.read("diff", "--no-color", from, to)
 }
 
+// DiffRangeFiles returns files changed between from and to. When to is empty or
+// "WORKING", it compares from against the working tree.
+func (r *Repo) DiffRangeFiles(from, to string) ([]ChangedFile, error) {
+	if !r.hasCommits() {
+		return nil, nil
+	}
+	args := []string{"diff", "--name-status", "-z", "-M", from}
+	if to != "" && to != "WORKING" {
+		args = append(args, to)
+	}
+	out, err := r.read(args...)
+	if err != nil {
+		return nil, err
+	}
+	return parseNameStatusZ(out), nil
+}
+
+// DiffRangeFile returns the unified diff for one path between from and to.
+// When to is empty or "WORKING", it compares from against the working tree.
+func (r *Repo) DiffRangeFile(from, to, path string) (string, error) {
+	if !r.hasCommits() {
+		return "", nil
+	}
+	args := []string{"diff", "--no-color", from}
+	if to != "" && to != "WORKING" {
+		args = append(args, to)
+	}
+	if path != "" {
+		args = append(args, "--", path)
+	}
+	return r.read(args...)
+}
+
 // ParseDiff splits unified diff text into files and hunks.
 func ParseDiff(text string) []FileDiff {
 	lines := strings.Split(text, "\n")

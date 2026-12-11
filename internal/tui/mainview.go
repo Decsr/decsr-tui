@@ -250,11 +250,23 @@ func (m *Model) syncMain() tea.Cmd {
 }
 
 func (m *Model) want() want {
-	switch m.focus {
-	case pStatus:
-		return want{ident: "status", title: "Status", kind: mkStatus}
+	switch m.sidebarPanel() {
+	case pExplorer:
+		return m.wantExplorer()
+	case pSearch:
+		return m.wantSearch()
+	case pCompare:
+		return m.wantCompare()
+	case pPlugins:
+		return m.wantPlugins()
+	}
+	switch m.effectiveFocus() {
 	case pFiles:
-		return m.wantFile()
+		w := m.wantFile()
+		if w.ident == "" {
+			return want{ident: "status", title: "Workspace Summary", kind: mkStatus}
+		}
+		return w
 	case pBranches:
 		if m.branches.drill != nil {
 			return m.wantBranchDrill()

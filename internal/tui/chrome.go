@@ -11,13 +11,12 @@ import (
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
-// The chrome is what surrounds the panels: the header (wordmark, branch and
-// repo state chips, the agent strip), the notice line under it, the status
-// line and the footer of keycap pills.
+// The chrome is 2 rows total:
+//   1. headerLine: unified top bar (brand + clickable tabs on the left; repo/branch/agent telemetry on the right)
+//   2. bottomBar:  contextual key hints on the bottom, or a transient toast/filter bar when active.
 
-// ---- notice line ----
+// ---- transient toast / notice ----
 
-// notice is a one-line event under the header ("subagent Explore started").
 type notice struct {
 	kind, text string // a ui.Result* kind
 	at         time.Time
@@ -35,98 +34,207 @@ func (m *Model) now() time.Time {
 	return time.Now()
 }
 
-// say shows a notice for a few seconds.
+// say shows a transient notice for a few seconds in the bottom bar.
 func (m *Model) say(kind, text string) {
 	if text = oneLine(sanitizeText(text)); text != "" {
 		m.note = notice{kind, text, m.now()}
 	}
 }
 
-// noticeLine is the row under the header: the current notice, a glyph first so
-// it never depends on colour, dim while it fades; blank when there is none.
-func (m *Model) noticeLine() string {
+func (m *Model) activeNotice() (notice, bool) {
 	n := m.note
 	age := m.now().Sub(n.at)
-	if n.text == "" || age >= noticeLife || age < 0 {
+	if n.text == "" || age < 0 || age >= noticeLife {
+		return notice{}, false
+	}
+	return n, true
+}
+
+// noticeLine renders the current transient notice at full width, or "" when expired.
+func (m *Model) noticeLine() string {
+	n, ok := m.activeNotice()
+	if !ok {
 		return ""
 	}
 	text := truncateOneLine(n.text, max(m.w-6, 4))
-	if age >= noticeFade {
+	if m.now().Sub(n.at) >= noticeFade {
 		g, _ := ui.ResultGlyph(n.kind)
 		return "  " + sDim.Render(g+" "+text)
 	}
 	return "  " + ui.ResultLine(n.kind, text)
 }
 
-// ---- header ----
+// ---- top bar ----
 
-// headerLine is the top line: the decsr mark, the repo name, the branch with
-// ahead and behind, the repo state and a running network command on the left;
-// the agent strip on the right. Items are kept by
-// priority, whole: the first one that does not fit ends the walk. The kept
-// items are drawn in line order.
+type tabBound struct{ start, end int }
+
+func narrowActivityLabel(a activityView) string {
+	return fmt.Sprintf("%d%s", int(a)+1, activityIcon(a))
+}
+
+// narrowActivityBounds returns the [start, end) screen X columns of the compact
+// top-bar activity icons when m.w < stackBelowW.
+func narrowActivityBounds(w int) [numActivities]tabBound {
+	var bs [numActivities]tabBound
+	if w >= stackBelowW {
+		return bs
+	}
+	x := 2 // ui.Header draws "◆ "
+	compact := w < 42
+	for a := activityView(0); a < numActivities; a++ {
+		if a > 0 {
+			x++
+		}
+		tw := lenW(narrowActivityLabel(a))
+		if !compact {
+			tw += 2
+		}
+		bs[a] = tabBound{start: x, end: x + tw}
+		x += tw
+	}
+	return bs
+}
+
+func renderNarrowActivities(active activityView, w int) string {
+	parts := make([]string, numActivities)
+	compact := w < 42
+	for a := activityView(0); a < numActivities; a++ {
+		lbl := narrowActivityLabel(a)
+		switch {
+		case compact && a == active && ui.NoColor():
+			parts[a] = ">" + lbl
+		case compact && a == active:
+			parts[a] = lipgloss.NewStyle().Background(ui.Accent).Foreground(ui.PanelInk).Bold(true).Render(lbl)
+		case compact:
+			parts[a] = sDim.Render(lbl)
+		case a == active && ui.NoColor():
+			parts[a] = "[" + lbl + "]"
+		case a == active:
+			parts[a] = chip(lbl, ui.Accent)
+		default:
+			parts[a] = sDim.Render(" " + lbl + " ")
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// headerLine is the unified top bar:
+// - Wide (>=80): brand · repo · active view badge on the left; branch/state/agents on the right.
+// - Narrow (<80): clickable activity icon strip on the left; branch/agents on the right.
 func (m *Model) headerLine() string {
+	var left string
+	if m.w < stackBelowW {
+		left = renderNarrowActivities(m.activity, m.w)
+	} else {
+		left = ui.Wordmark("decsr") + sDim.Render(" · ") + sBold.Render(repoName(m.repo))
+		if m.activity < numActivities {
+			lbl := activityIcon(m.activity) + " " + activitySpecs[m.activity].short
+			if !m.sidebarOpen {
+				lbl += " (hidden)"
+			}
+			left += "  " + sDim.Render(lbl)
+		}
+	}
+	leftUsed := 2 + lenW(left)
+	rightBudget := max(m.w-leftUsed-2, 0)
+	right := m.headerRight(rightBudget)
+	return ui.Header(left, right, m.w)
+}
+
+func (m *Model) headerRight(budget int) string {
+	if budget <= 0 {
+		return ""
+	}
 	branch := oneLine(sanitizeText(m.head.Branch))
 	if m.head.Detached {
 		branch = "(detached)"
 	}
-	var ahead, state, net string
+	var branchChip, ahead, state, net, name string
+	if branch != "" {
+		branchChip = chip(ansiTrunc(branch, max(8, min(22, m.w/5))), ui.GroupProject)
+	}
 	if m.head.Ahead > 0 {
-		ahead += sYellow.Render(fmt.Sprintf(" ↑%d", m.head.Ahead))
+		ahead += sYellow.Render(fmt.Sprintf("↑%d", m.head.Ahead))
 	}
 	if m.head.Behind > 0 {
-		ahead += sYellow.Render(fmt.Sprintf(" ↓%d", m.head.Behind))
+		if ahead != "" {
+			ahead += " "
+		}
+		ahead += sYellow.Render(fmt.Sprintf("↓%d", m.head.Behind))
 	}
 	if m.state != 0 {
-		state = "  " + chip(strings.ToUpper(m.state.String()), ui.Fail)
+		state = chip(strings.ToUpper(m.state.String()), ui.Fail)
 	}
 	if m.net != nil {
-		net = "  " + sYellow.Render(m.spin.View()+m.net.name+" · esc cancels")
+		net = sYellow.Render(m.spin.View() + m.net.name + " · esc")
 	}
-	name := sDim.Render(" · ") + sBold.Render(repoName(m.repo))
-	if branch != "" {
-		branch = "  " + chip(ansiTrunc(branch, max(8, min(24, m.w/4))), ui.GroupProject)
-	}
-	// the slots are in line order; prio lists them by priority
+	name = sDim.Render(repoName(m.repo))
+
+	// Ordered by display position (left to right on the right edge) and priority.
+	// Priority ensures essential state stays visible while optional pieces drop whole.
 	const (
-		sName = iota
-		sBranch
-		sAhead
-		sState
-		sNet
-		nSlots
+		rName = iota
+		rBranch
+		rAhead
+		rState
+		rNet
+		rAgent
+		nRight
 	)
-	slots := [nSlots]string{sName: name, sBranch: branch, sAhead: ahead, sState: state, sNet: net}
-	prio := []int{sBranch, sState, sNet, sAhead, sName}
-	budget := m.w - 3 // ui.Header draws "◆ " and keeps a cell before the right side
-	used := lenW("decsr")
-	var keep [nSlots]bool
-	stopped := false
+	var slots [nRight]string
+	slots[rName] = name
+	slots[rState] = state
+	slots[rNet] = net
+	slots[rBranch] = branchChip
+	slots[rAhead] = ahead
+
+	prio := []int{rBranch, rState, rNet, rAhead, rAgent, rName}
+	var keep [nRight]bool
+	used := 0
 	for _, i := range prio {
-		if slots[i] == "" {
+		if i == rAgent {
+			rem := budget - used
+			if used > 0 {
+				rem -= 2
+			}
+			if rem >= 12 {
+				ag := m.agentStrip(rem)
+				if ag != "" && ag != sDim.Render("no agent session") {
+					slots[rAgent] = ag
+					if used > 0 {
+						used += 2
+					}
+					used += lenW(ag)
+					keep[rAgent] = true
+				}
+			}
 			continue
 		}
-		if used+lenW(slots[i]) > budget {
-			stopped = true
+		s := slots[i]
+		if s == "" {
+			continue
+		}
+		add := lenW(s)
+		if used > 0 {
+			add += 2
+		}
+		if used+add > budget {
 			break
 		}
-		used += lenW(slots[i])
+		used += add
 		keep[i] = true
 	}
-	left := ui.Wordmark("decsr")
-	for i, s := range slots {
-		if keep[i] {
-			left += s
+	var out []string
+	for i := 0; i < nRight; i++ {
+		if keep[i] && slots[i] != "" {
+			out = append(out, slots[i])
 		}
 	}
-	right := ""
-	if !stopped {
-		right = m.agentStrip(m.w - 2 - used - 2)
-	}
-	return ui.Header(left, right, m.w)
+	return strings.Join(out, "  ")
 }
 
-// stripGlyph is the status glyph of a node chip: the spinner while it runs.
+// ---- agent strip ----
+
 func (m *Model) stripGlyph(n wnode) string {
 	if n.running() {
 		return m.spinFrame()
@@ -135,11 +243,8 @@ func (m *Model) stripGlyph(n wnode) string {
 	return g
 }
 
-// stripChips are the chips of decsr's agent strip, one per node with its glyph,
-// short label, tokens and calls ("[▖ Explore 3.1k ×4]"), and the separator
-// between them. Below 110 columns the chips drop the brackets and the calls.
 func (m *Model) stripChips() ([]string, string) {
-	wide := m.w >= 110
+	wide := m.w >= 125
 	var parts []string
 	for _, n := range m.stripNodes() {
 		tokens := "—"
@@ -169,8 +274,7 @@ func (m *Model) stripChips() ([]string, string) {
 	return parts, " "
 }
 
-// agentStrip is decsr's agent strip in at most w cells: the chips in node
-// order while each fits whole, none cut. Empty when not even one fits.
+// agentStrip fits whole node chips in at most w cells.
 func (m *Model) agentStrip(w int) string {
 	chips, sep := m.stripChips()
 	if len(chips) == 0 {
@@ -197,42 +301,10 @@ func (m *Model) agentStrip(w int) string {
 	return out
 }
 
-// ---- status line ----
+// ---- bottom bar (hints / transient notice / filter bar) ----
 
-// statusLine is decsr's status bar: the repo or network state and the last line of
-// the command log.
-func (m *Model) statusLine() string {
-	if m.focus == pAgent {
-		if _, ok := m.agentSel(); ok {
-			return m.agentsStatusLine()
-		}
-	}
-	state := "idle"
-	switch {
-	case m.net != nil:
-		state = m.net.name + "…"
-	case m.state != 0:
-		state = strings.ToLower(m.state.String())
-	}
-	info := ""
-	if last := m.log.last(1); len(last) > 0 {
-		info = oneLine(last[0])
-	}
-	// the bar gives the label "▸ info" what is left of the bar after its
-	// padded "● state" prefix and a margin of four cells; cut to that. The sum
-	// mirrors the padding in StatusBarModel.viewLines (statusbar.go): change
-	// one and the other with it.
-	info = cutWords(info, m.w-(4+lenW(state))-6)
-	return ansi.Truncate(NewStatusBar(m.w).WithState(state).WithStageInfo(info).View(), m.w, "")
-}
-
-// ---- footer ----
-
-// hintWidth is the cells a hint takes as a pill: the keycap, a space, the label.
 func hintWidth(h ui.Hint) int { return lenW(h.Key) + 2 + 1 + lenW(h.Label) }
 
-// pillBar renders hints as keycap pills with dim labels, two spaces apart,
-// in at most w cells.
 func pillBar(hs []ui.Hint, w int) string {
 	var parts []string
 	for _, h := range hs {
@@ -241,8 +313,6 @@ func pillBar(hs []ui.Hint, w int) string {
 	return ansi.Truncate(" "+strings.Join(parts, "  "), w, "")
 }
 
-// fitHints keeps the last hint, the anchor, and the longest run of leading
-// hints that fits with it: the first one that does not fit ends the run.
 func fitHints(width int, hints []ui.Hint) []ui.Hint {
 	if len(hints) == 0 {
 		return nil
@@ -260,43 +330,79 @@ func fitHints(width int, hints []ui.Hint) []ui.Hint {
 	return append(append([]ui.Hint(nil), hints[:n]...), anchor)
 }
 
-// hintList is the full footer list of the current state: the keys of the
-// focused panel in its current mode as hints, ending with the anchor that is
-// always shown.
 func (m *Model) hintList() []ui.Hint {
+	if m.filtering {
+		return []ui.Hint{
+			{Key: "type", Label: "filter"},
+			{Key: "enter", Label: "keep"},
+			{Key: "↑/↓", Label: "pick"},
+			{Key: "esc", Label: "clear"},
+		}
+	}
 	var hs []ui.Hint
 	for _, b := range m.bindings() {
 		hs = append(hs, ui.Hint{Key: showKey(b.key), Label: b.desc})
 	}
 	if !m.modal() && !m.mainFocus {
-		hs = append(hs, ui.Hint{Key: "+", Label: "mode"}, ui.Hint{Key: "q", Label: "quit"}, ui.Hint{Key: "?", Label: "help"})
+		if m.w >= stackBelowW {
+			hs = append(hs, ui.Hint{Key: "ctrl+b", Label: "sidebar"})
+		}
+		hs = append(hs,
+			ui.Hint{Key: "tab", Label: "pane"},
+			ui.Hint{Key: "ctrl+p", Label: "cmd"},
+			ui.Hint{Key: "q", Label: "quit"},
+			ui.Hint{Key: "?", Label: "help"},
+		)
 	}
 	return hs
 }
 
-// hints is the footer: the hint list of the state as keycap pills, cut to
-// whole hints that fit w.
 func (m *Model) hints(w int) string {
 	return pillBar(fitHints(w, m.hintList()), w)
 }
 
+// bottomBar renders the single bottom chrome row: active toast if any,
+// otherwise the contextual keycap hints.
+func (m *Model) bottomBar(w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if n, ok := m.activeNotice(); ok {
+		anchor := keycap("?") + sDim.Render(" help")
+		aw := lenW(anchor)
+		msgBudget := max(w-aw-4, 4)
+		text := truncateOneLine(n.text, msgBudget)
+		var msg string
+		if m.now().Sub(n.at) >= noticeFade {
+			g, _ := ui.ResultGlyph(n.kind)
+			msg = " " + sDim.Render(g+" "+text)
+		} else {
+			msg = " " + ui.ResultLine(n.kind, text)
+		}
+		if w <= aw+4 {
+			return ansi.Truncate(msg, w, "")
+		}
+		gap := max(w-lenW(msg)-aw, 1)
+		return ansi.Truncate(msg+strings.Repeat(" ", gap)+anchor, w, "")
+	}
+	return m.hints(w)
+}
+
 // ---- help ----
 
-// helpSection is one titled group of keys in the help popup.
 type helpSection struct {
 	title string
 	color lipgloss.TerminalColor
 	keys  []binding
 }
 
-// helpSections are the sections of the help popup: the keys of the focused
-// panel (none for Status), the global keys and the custom commands that apply here.
 func (m *Model) helpSections() []helpSection {
 	var secs []helpSection
+	f := m.effectiveFocus()
 	if keys := m.bindings(); len(keys) > 0 {
-		secs = append(secs, helpSection{panelNames[m.focus], groupColor[m.focus].(lipgloss.TerminalColor), keys})
+		secs = append(secs, helpSection{panelNames[f], ui.Accent, keys})
 	}
-	secs = append(secs, helpSection{"Global", ui.GroupUsage, globalBindings})
+	secs = append(secs, helpSection{"Global & Navigation", ui.GroupUsage, globalBindings})
 	if cs := m.customHere(); len(cs) > 0 {
 		var ks []binding
 		for _, cc := range cs {
@@ -307,7 +413,6 @@ func (m *Model) helpSections() []helpSection {
 	return secs
 }
 
-// helpPopup opens the keybindings of the focused panel, grouped.
 func (m *Model) helpPopup() {
 	var b strings.Builder
 	for i, s := range m.helpSections() {
@@ -316,17 +421,43 @@ func (m *Model) helpPopup() {
 		}
 		b.WriteString(lipgloss.NewStyle().Foreground(s.color).Bold(true).Render(s.title) + "\n")
 		for _, bd := range s.keys {
-			fmt.Fprintf(&b, "%s %s\n", lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(fmt.Sprintf("%-10s", showKey(bd.key))), sText.Render(bd.desc))
+			fmt.Fprintf(&b, "%s %s\n", lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(fmt.Sprintf("%-12s", showKey(bd.key))), sText.Render(bd.desc))
 		}
 	}
-	m.popup = &popup{kind: pkHelp, title: "Keybindings · " + panelNames[m.focus], body: strings.TrimRight(b.String(), "\n")}
+	f := m.effectiveFocus()
+	title := activitySpecs[m.activity].short
+	if f != pSCM && int(f) < len(panelNames) {
+		title += " (" + panelNames[f] + ")"
+	}
+	m.popup = &popup{kind: pkHelp, title: "Keybindings · " + title, body: strings.TrimRight(b.String(), "\n")}
 }
 
-// agentsStatusLine is the dim bottom line of the Agents panel: the tokens of
-// the session per runner and the estimated cost, as decsr's Workspace status
-// bar shows them.
+func (m *Model) statusLine() string {
+	if m.effectiveFocus() == pAgent {
+		if _, ok := m.agentSel(); ok {
+			return m.agentsStatusLine()
+		}
+	}
+	state := "idle"
+	switch {
+	case m.net != nil:
+		state = m.net.name + "…"
+	case m.state != 0:
+		state = strings.ToLower(m.state.String())
+	}
+	info := ""
+	if last := m.log.last(1); len(last) > 0 {
+		info = oneLine(last[0])
+	}
+	info = cutWords(info, m.w-(4+lenW(state))-6)
+	return ansi.Truncate(NewStatusBar(m.w).WithState(state).WithStageInfo(info).View(), m.w, "")
+}
+
 func (m *Model) agentsStatusLine() string {
 	nodes := m.stripNodes()
+	if len(nodes) == 0 {
+		return ""
+	}
 	var tok int
 	for _, n := range nodes {
 		tok += promptTokens(n.usage) + int(n.usage.Output)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/config"
+	"github.com/Decsr/decsr-tui/internal/plugins"
 )
 
 // ---- fakes and helpers ----
@@ -130,15 +131,50 @@ func drain(m *Model, cmd tea.Cmd) {
 	}
 }
 
-// pk is the key that jumps to panel p.
-func pk(p panelID) string { return string(rune('1' + int(p))) }
+// pk returns a navigation token interpreted by press() to focus panel p
+// through real tab and sub-view keys.
+func pk(p panelID) string { return fmt.Sprintf("\x00panel:%d", p) }
 
 // pn is the title of panel p as a panel title shows it: its number and name.
 func pn(p panelID) string { return fmt.Sprintf("%d %s", int(p)+1, panelNames[p]) }
 
 func press(m *Model, keys ...string) {
 	for _, k := range keys {
+		if strings.HasPrefix(k, "\x00panel:") {
+			var p panelID
+			_, _ = fmt.Sscanf(k, "\x00panel:%d", &p)
+			focusPanelViaKeys(m, p)
+			continue
+		}
 		pump(m, keyMsgFromString(k))
+	}
+}
+
+func focusPanelViaKeys(m *Model, p panelID) {
+	switch p {
+	case pAgent:
+		pump(m, keyMsgFromString("5"))
+	case pStatus, pFiles:
+		pump(m, keyMsgFromString("3"))
+		m.branches.drill = nil
+		m.commits.sub = nil
+		m.selectSCMChild(pFiles, m.files.list.key)
+	case pBranches:
+		pump(m, keyMsgFromString("3"))
+		m.branches.drill = nil
+		m.commits.sub = nil
+		m.branches.setTab(tabLocal)
+		m.selectSCMChild(pBranches, m.branches.list.key)
+	case pCommits:
+		pump(m, keyMsgFromString("3"))
+		m.branches.drill = nil
+		m.commits.sub = nil
+		m.selectSCMChild(pCommits, m.commits.list.key)
+	case pStash:
+		pump(m, keyMsgFromString("3"))
+		m.branches.drill = nil
+		m.commits.sub = nil
+		m.selectSCMChild(pStash, m.stashes.list.key)
 	}
 }
 
@@ -151,12 +187,13 @@ func newTestModel(t *testing.T, src *fakeSource) *Model {
 	return newTestModelOpts(t, src, Options{})
 }
 
-// newTestModelOpts is newStartupModel with the focus put on Files, where the
-// git tests expect it.
+// newTestModelOpts is newStartupModel with focus put on Source Control / Files.
 func newTestModelOpts(t *testing.T, src *fakeSource, opts Options) *Model {
 	t.Helper()
 	m := newStartupModel(t, src, opts)
+	m.activity, m.sidebarOpen = actSCM, true
 	m.focus, m.mainFocus = pFiles, false
+	m.selectSCMChild(pFiles, m.files.list.key)
 	return m
 }
 
@@ -175,6 +212,9 @@ func newStartupModel(t *testing.T, src *fakeSource, opts Options) *Model {
 	gitIn(t, dir, "commit", "-q", "-m", "init")
 	if src == nil {
 		src = &fakeSource{}
+	}
+	if opts.PluginSources == nil {
+		opts.PluginSources = &plugins.Sources{}
 	}
 	m, err := New(dir, src, opts)
 	if err != nil {
@@ -317,19 +357,20 @@ func TestFilterAndTreeToggle(t *testing.T) {
 	m := newTestModel(t, nil)
 	writeFile(t, m.repo.Dir, "d/x.go", "x\n")
 	writeFile(t, m.repo.Dir, "d/y.go", "y\n")
-	press(m, "R", pk(pFiles))
-	if n := len(m.items(pFiles, 40)); n != 3 { // d/, x.go, y.go
-		t.Fatalf("tree rows %d", n)
+	press(m, "R")
+	drain(m, m.key(keyMsgFromString("1")))
+	m.syncLists()
+	if n := len(m.items(pExplorer, 40)); n != 4 { // d/, x.go, y.go, a.txt
+		t.Fatalf("explorer tree rows %d", n)
 	}
-	press(m, "enter") // collapse d/
-	if n := len(m.items(pFiles, 40)); n != 1 {
+	press(m, "enter")                             // collapse d/
+	if n := len(m.items(pExplorer, 40)); n != 2 { // d/, a.txt
 		t.Fatalf("collapsed rows %d", n)
 	}
-	press(m, "`")
 	press(m, "/")
 	typeText(m, "y.go")
 	press(m, "enter")
-	if its := m.items(pFiles, 40); len(its) != 1 || its[0].key != "d/y.go" {
+	if its := m.items(pExplorer, 40); len(its) != 1 || its[0].key != "d/y.go" {
 		t.Fatalf("filtered: %+v", its)
 	}
 }
@@ -352,15 +393,12 @@ func fakeAgent() *fakeSource {
 
 func TestAgentEmptyAndHeader(t *testing.T) {
 	m := newTestModel(t, nil)
-	if !strings.Contains(m.View(), "no claude sessions for this repo yet") {
-		// the agent panel is collapsed when unfocused: focus it
-		press(m, pk(pAgent))
-		if !strings.Contains(m.View(), "no claude sessions for this repo yet") {
-			t.Fatal("missing empty text")
-		}
+	press(m, pk(pAgent))
+	if !strings.Contains(strings.ToLower(plain(m)), "no claude sessions yet") {
+		t.Fatalf("missing empty text:\n%s", plain(m))
 	}
-	if h := strings.Split(m.View(), "\n")[0]; !strings.Contains(h, "no agent session") {
-		t.Fatalf("header without a session: %q", h)
+	if h := ansi.Strip(strings.Split(m.View(), "\n")[0]); strings.Contains(h, "claude") {
+		t.Fatalf("header without a session should not show claude: %q", h)
 	}
 	m2 := newTestModel(t, fakeAgent())
 	pump(m2, agentTickMsg{})
@@ -780,13 +818,16 @@ func TestCustomCommand(t *testing.T) {
 	if !strings.Contains(m.popup.body, "Custom") || !strings.Contains(m.popup.body, "branch name") {
 		t.Fatalf("help lacks custom commands: %s", m.popup.body)
 	}
-	press(m, "esc", "x")
+	press(m, "esc", "ctrl+p")
+	if m.popup == nil || m.popup.kind != pkPalette {
+		t.Fatalf("ctrl+p did not open Command Palette: %+v", m.popup)
+	}
 	found := false
-	for _, it := range m.popup.items {
-		found = found || strings.Contains(it.label, "Custom: branch name")
+	for _, it := range m.popup.palette {
+		found = found || (it.category == "Custom" && strings.Contains(it.label, "branch name"))
 	}
 	if !found {
-		t.Fatal("x menu lacks the custom command")
+		t.Fatal("command palette lacks the custom command")
 	}
 	press(m, "esc", pk(pCommits))
 	if _, ok := m.customFor("X"); ok {

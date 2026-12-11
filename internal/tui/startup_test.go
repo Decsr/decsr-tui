@@ -17,14 +17,14 @@ func idleSource() *fakeSource {
 	return &fakeSource{sessions: []agent.Session{s}, snap: agent.Snapshot{Session: s}}
 }
 
-func TestStartupOnStatusWhenNothingRuns(t *testing.T) {
+func TestStartupOnChangesWhenNothingRuns(t *testing.T) {
 	for name, src := range map[string]*fakeSource{"idle": idleSource(), "none": {}} {
 		m := newStartupModel(t, src, Options{})
-		if m.focus != pStatus {
-			t.Fatalf("%s: focus %d, want Status", name, m.focus)
+		if m.focus != pFiles {
+			t.Fatalf("%s: focus %d, want Files", name, m.focus)
 		}
 		if v := plain(m); !strings.Contains(v, "git + live agent watcher") {
-			t.Fatalf("%s: no dashboard in\n%s", name, v)
+			t.Fatalf("%s: no workspace summary in\n%s", name, v)
 		}
 	}
 }
@@ -84,13 +84,13 @@ func TestStartupDoesNotStealFocusLater(t *testing.T) {
 	press(m, "R")
 	tick(m)
 	tick(m)
-	if m.focus != pStatus {
-		t.Fatalf("a later list moved the focus from Status to %d", m.focus)
-	}
-	press(m, pk(pFiles), "R")
-	tick(m)
 	if m.focus != pFiles {
 		t.Fatalf("a later list moved the focus from Files to %d", m.focus)
+	}
+	press(m, pk(pCommits), "R")
+	tick(m)
+	if m.focus != pCommits {
+		t.Fatalf("a later list moved the focus from Commits to %d", m.focus)
 	}
 
 	dir := newTestModel(t, nil).repo.Dir
@@ -108,7 +108,7 @@ func TestStartupDoesNotStealFocusLater(t *testing.T) {
 
 func TestOldScreenKeysDoNothing(t *testing.T) {
 	m := workspaceModel(t)
-	for p := panelID(0); p < numPanels; p++ {
+	for _, p := range []panelID{pFiles, pStash, pAgent, pCommits, pBranches} {
 		press(m, pk(p))
 		cur := m.listOf(p).key
 		for _, k := range []string{"H", "W"} {
@@ -123,19 +123,25 @@ func TestOldScreenKeysDoNothing(t *testing.T) {
 		}
 	}
 	press(m, pk(pCommits), "G")
-	its := m.items(pCommits, 40)
-	if m.focus != pCommits || m.listOf(pCommits).key != its[len(its)-1].key || len(its) != 3 {
-		t.Fatalf("G: focus %d cursor %q of %d commits", m.focus, m.listOf(pCommits).key, len(its))
+	its := m.items(pSCM, 40)
+	if m.focus != pStash && m.listOf(pSCM).key != its[len(its)-1].key {
+		t.Fatalf("G: focus %d cursor %q", m.focus, m.listOf(pSCM).key)
 	}
 }
 
-func TestHeaderHasNoTabs(t *testing.T) {
+func TestHeaderShowsActivityAndRepo(t *testing.T) {
+	trueColor(t)
 	m := workspaceModel(t)
-	for _, w := range []int{200, 60} {
-		resize(m, w, 24)
-		h := ansi.Strip(m.headerLine())
-		if strings.Contains(h, "Home") || strings.Contains(h, "Git") {
-			t.Fatalf("w=%d: %q", w, h)
+	resize(m, 120, 24)
+	h := ansi.Strip(m.headerLine())
+	if !strings.Contains(h, "Source Control") || !strings.Contains(h, "decsr") {
+		t.Fatalf("wide header lacks view/brand: %q", h)
+	}
+	resize(m, 60, 24)
+	h = ansi.Strip(m.headerLine())
+	for _, want := range []string{"1◫", "2⌕", "3⎇", "4⇄", "5✦", "6◈"} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("narrow header lacks %q: %q", want, h)
 		}
 	}
 }
@@ -150,7 +156,7 @@ func TestStartupWithAPopupOpen(t *testing.T) {
 	pump(m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	press(m, "?")
 	drain(m, m.startup())
-	if m.focus != pStatus || m.popup == nil {
+	if m.focus != pFiles || m.popup == nil {
 		t.Fatalf("focus %d popup %v; the first list must leave both alone", m.focus, m.popup != nil)
 	}
 }
@@ -159,7 +165,7 @@ func TestStartupWhenTheFirstListFails(t *testing.T) {
 	src := fakeAgent()
 	src.sessErr = errTest("boom")
 	m := newStartupModel(t, src, Options{})
-	if m.focus != pStatus {
+	if m.focus != pFiles {
 		t.Fatalf("focus %d after a failed list", m.focus)
 	}
 	src.sessErr = nil

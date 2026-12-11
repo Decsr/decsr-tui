@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -20,6 +21,7 @@ const (
 	pkInput
 	pkCommit
 	pkMenu
+	pkPalette
 	pkError
 	pkHelp
 )
@@ -38,9 +40,11 @@ type popup struct {
 	in textinput.Model
 	ta textarea.Model
 
-	items  []menuItem
-	cur    int
-	scroll int // first visible row of the help list
+	items    []menuItem
+	palette  []paletteEntry
+	filtered []paletteEntry
+	cur      int
+	scroll   int // first visible row of the help list
 
 	yes    func() tea.Cmd
 	submit func(text string) tea.Cmd
@@ -136,6 +140,29 @@ func (m *Model) popupKey(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		}
+	case pkPalette:
+		switch k {
+		case "down", "ctrl+j", "ctrl+n":
+			if len(p.filtered) > 0 {
+				p.cur = min(p.cur+1, len(p.filtered)-1)
+			}
+		case "up", "ctrl+k", "ctrl+p":
+			p.cur = max(p.cur-1, 0)
+		case "enter":
+			if p.cur >= 0 && p.cur < len(p.filtered) {
+				fn := p.filtered[p.cur].fn
+				m.popup = nil
+				if fn != nil {
+					return fn()
+				}
+			}
+		case "esc":
+			m.popup = nil
+		default:
+			p.in, _ = p.in.Update(msg)
+			p.filtered = filterPaletteEntries(p.palette, p.in.Value())
+			p.cur = 0
+		}
 	case pkHelp: // j k and the page keys scroll; any other key closes
 		switch k {
 		case "j", "down":
@@ -186,6 +213,8 @@ func (m *Model) popupBox(w, h int) string {
 	pw := min(max(w-4, 10), 60)
 	if p.kind == pkError {
 		pw = min(max(w-4, 10), 76)
+	} else if p.kind == pkPalette {
+		pw = min(max(w-4, 24), 68)
 	}
 	inner := pw - 4
 	var body []string
@@ -217,12 +246,47 @@ func (m *Model) popupBox(w, h int) string {
 			}
 		}
 		hints = []ui.Hint{{Key: "enter", Label: "select"}, {Key: "esc", Label: "close"}}
+	case pkPalette:
+		p.in.Width = max(inner-4, 8)
+		queryRow := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render("> ") + p.in.View()
+		rule := lipgloss.NewStyle().Foreground(ui.Border).Render(strings.Repeat("─", max(inner, 4)))
+		var listRows []string
+		if len(p.filtered) == 0 {
+			listRows = append(listRows, "  "+sDim.Render("No matching commands"))
+		} else {
+			for i, e := range p.filtered {
+				cat := sDim.Render(fmt.Sprintf("%-9s", e.category))
+				kText := ""
+				if e.key != "" {
+					kText = e.key
+				}
+				kLen := lenW(kText)
+				lblRoom := max(inner-12-kLen-2, 4)
+				lbl := sText.Render(truncateOneLine(e.label, lblRoom))
+				left := cat + " " + lbl
+				kStyled := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(kText)
+				row := splitRow(left, kStyled, max(inner-1, 1))
+				if i == p.cur {
+					listRows = append(listRows, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(row, ui.Sel, inner-1))
+				} else {
+					listRows = append(listRows, " "+row)
+				}
+			}
+		}
+		maxList := max(h-10, 3)
+		if len(listRows) > maxList {
+			from := min(max(p.cur-maxList+1, 0), len(listRows)-maxList)
+			listRows = listRows[from : from+maxList]
+		}
+		body = append(body, queryRow, rule)
+		body = append(body, listRows...)
+		hints = []ui.Hint{{Key: "↑/↓", Label: "move"}, {Key: "enter", Label: "run"}, {Key: "esc", Label: "close"}}
 	case pkError:
 		body = hardWrapText(p.body, inner)
 		hints = []ui.Hint{{Key: "any key", Label: "close"}}
 	}
 	maxBody := max(h-6, 1)
-	if len(body) > maxBody {
+	if len(body) > maxBody && p.kind != pkPalette {
 		if p.kind == pkMenu { // keep the selected row on screen
 			from := min(max(p.cur-maxBody+1, 0), len(body)-maxBody)
 			body = body[from : from+maxBody]

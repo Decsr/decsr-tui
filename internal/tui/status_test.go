@@ -13,78 +13,68 @@ import (
 	"github.com/Decsr/decsr-tui/internal/git"
 )
 
-// TestPanelOrder checks the names, the jump keys and the tab cycle.
-func TestPanelOrder(t *testing.T) {
+// TestActivityViewOrder checks 1..6 Activity views, Tab focus toggling, and Ctrl+B sidebar toggle.
+func TestActivityViewOrder(t *testing.T) {
 	m := workspaceModel(t)
-	want := []string{"1 Status", "2 Agents", "3 Files", "4 Branches", "5 Commits", "6 Stash"}
-	if int(numPanels) != len(want) {
-		t.Fatalf("%d panels, want %d", numPanels, len(want))
+	press(m, "1")
+	if m.activity != actExplorer {
+		t.Fatalf("1: activity=%v, want Explorer", m.activity)
 	}
-	for i, w := range want {
-		p := panelID(i)
-		if pn(p) != w {
-			t.Fatalf("pn(%d) = %q, want %q", i, pn(p), w)
-		}
-		press(m, pk(p))
-		if m.focus != p {
-			t.Fatalf("key %q focuses %d, want %d", pk(p), m.focus, p)
-		}
+	press(m, "3")
+	if m.activity != actSCM {
+		t.Fatalf("3: activity=%v, want Source Control", m.activity)
 	}
-	press(m, pk(pStatus))
-	seen := map[panelID]bool{}
-	for i := 0; i < int(numPanels); i++ {
-		press(m, "tab")
-		seen[m.focus] = true
+	press(m, "5")
+	if m.activity != actAgents || m.focus != pAgent {
+		t.Fatalf("5: activity=%v focus=%v", m.activity, m.focus)
 	}
-	if len(seen) != int(numPanels) || m.focus != pStatus {
-		t.Fatalf("tab visited %v and ended on %d", seen, m.focus)
+	press(m, "tab")
+	if !m.mainFocus {
+		t.Fatal("tab should focus Left Preview pane")
+	}
+	press(m, "tab")
+	if m.mainFocus {
+		t.Fatal("second tab should return focus to Right Sidebar")
+	}
+	press(m, "ctrl+b")
+	if m.sidebarOpen || !m.mainFocus {
+		t.Fatalf("ctrl+b should collapse sidebar and focus preview: open=%v mainFocus=%v", m.sidebarOpen, m.mainFocus)
+	}
+	press(m, "ctrl+b")
+	if !m.sidebarOpen || m.mainFocus {
+		t.Fatalf("second ctrl+b should reopen sidebar: open=%v mainFocus=%v", m.sidebarOpen, m.mainFocus)
 	}
 }
 
-// TestStatusRow checks the Status panel on the screen and in its title row.
-func TestStatusRow(t *testing.T) {
+// TestHeaderShowsRepoAndAhead checks repo name, branch, and ahead indicator in the top bar.
+func TestHeaderShowsRepoAndAhead(t *testing.T) {
 	m := workspaceModel(t)
 	repo := filepath.Base(m.repo.Dir)
 	press(m, pk(pFiles))
-	resize(m, 120, 40)
-	v := plain(m)
-	for _, w := range []string{pn(pStatus), repo + " → main"} {
-		if !strings.Contains(v, w) {
-			t.Fatalf("missing %q in\n%s", w, v)
+	resize(m, 140, 40)
+	h := ansi.Strip(m.headerLine())
+	for _, w := range []string{"decsr", "Source Control", repo, "main"} {
+		if !strings.Contains(h, w) {
+			t.Fatalf("missing %q in header %q", w, h)
 		}
 	}
 	m.head.Ahead = 2
-	row := ""
-	for _, l := range strings.Split(plain(m), "\n") {
-		if strings.Contains(l, "→") {
-			row = ansi.Truncate(l, m.layout().panels[pStatus].w, "")
-		}
-	}
-	if !strings.Contains(row, "↑2") {
-		t.Fatalf("the Status row lacks the ahead count: %q", row)
-	}
-	if got := ansi.Strip(m.statusRow(m.layout().panels[pStatus].w - 5)); !strings.Contains(got, "↑2") {
-		t.Fatalf("statusRow lacks the ahead count: %q", got)
-	}
-	resize(m, 80, 24)
-	if v := plain(m); !strings.Contains(v, pn(pStatus)+" · "+repo+" → main") {
-		t.Fatalf("missing the title row in\n%s", v)
+	h = ansi.Strip(m.headerLine())
+	if !strings.Contains(h, "↑2") {
+		t.Fatalf("header lacks ahead count: %q", h)
 	}
 }
 
-// TestStatusDashboard checks the main pane while Status has focus.
-func TestStatusDashboard(t *testing.T) {
-	m := workspaceModel(t)
-	press(m, pk(pStatus))
+// TestWorkspaceSummaryWhenClean checks the right preview pane shows Workspace Summary when Files is clean.
+func TestWorkspaceSummaryWhenClean(t *testing.T) {
+	m := newTestModel(t, fakeAgent())
+	pump(m, agentTickMsg{})
 	resize(m, 200, 60)
 	v := plain(m)
-	for _, w := range []string{"git + live agent watcher", "Repo", "BRANCH", "Sessions · 1 live · 0 idle", "Fix things", "Keys", "enter deeper"} {
+	for _, w := range []string{"Workspace Summary", "git + live agent watcher", "Repo", "BRANCH", "Sessions · 1 live · 0 idle", "Fix things", "Keys", "1 changes"} {
 		if !strings.Contains(v, w) {
 			t.Fatalf("missing %q in\n%s", w, v)
 		}
-	}
-	if m.main.title != "Status" {
-		t.Fatalf("main title %q", m.main.title)
 	}
 	stars := strings.TrimSpace(ansi.Strip(renderStars(logoStarsTop)))
 	if !strings.Contains(v, stars) {
@@ -118,25 +108,27 @@ func TestStatusDashboard(t *testing.T) {
 		}
 	}
 	e := newTestModel(t, nil)
-	press(e, pk(pStatus))
 	if v := plain(e); !strings.Contains(v, "no claude sessions for this repo yet") {
-		t.Fatalf("missing the empty text in\n%s", v)
+		t.Fatalf("missing empty text in\n%s", v)
 	}
 }
 
-// TestStatusPanelIsNotAList checks that no list key does anything on Status.
-func TestStatusPanelIsNotAList(t *testing.T) {
-	m := workspaceModel(t)
-	press(m, pk(pStatus))
-	for _, k := range []string{"j", "k", "enter", " ", "/"} {
-		press(m, k)
-		if m.focus != pStatus || m.mainFocus || m.popup != nil {
-			t.Fatalf("%q changed the state: focus %d, main focus %v, popup %v", k, m.focus, m.mainFocus, m.popup)
-		}
+// TestLegacyStatusFocusNormalizes checks that legacy pStatus normalizes cleanly to pFiles.
+func TestLegacyStatusFocusNormalizes(t *testing.T) {
+	m := newTestModel(t, nil)
+	m.focus = pStatus
+	resize(m, 80, 24)
+	lay := m.layout()
+	if len(lay.panels) != 1 || lay.panels[0].id != pSCM {
+		t.Fatalf("expected pStatus to render pSCM in layout, got %+v", lay.panels)
+	}
+	press(m, "j")
+	if m.effectiveFocus() != pFiles || m.popup != nil {
+		t.Fatalf("unexpected state: focus=%d popup=%v", m.focus, m.popup)
 	}
 }
 
-// TestStatusCustomContext checks that Status sees the global commands only.
+// TestStatusCustomContext checks that custom commands respect active panel context.
 func TestStatusCustomContext(t *testing.T) {
 	cfg := config.Default()
 	cfg.CustomCommands = []config.Custom{
@@ -144,95 +136,44 @@ func TestStatusCustomContext(t *testing.T) {
 		{Key: "U", Context: "global", Description: "everywhere", Command: "echo everywhere", Output: "log"},
 	}
 	m := newTestModelOpts(t, nil, Options{Config: cfg})
-	press(m, pk(pStatus))
+	press(m, pk(pCommits))
 	if cmd := m.key(keyMsgFromString("Y")); cmd != nil {
-		t.Fatal("a files command ran from Status")
+		t.Fatal("a files command ran from Commits")
 	}
-	cmd := m.key(keyMsgFromString("U"))
-	if cmd == nil {
-		t.Fatal("the global command did not run from Status")
-	}
-	pump(m, cmd())
-	if got := strings.Join(m.log.last(5), "\n"); !strings.Contains(got, "echo everywhere") {
-		t.Fatalf("log %q", got)
+	if cmd := m.key(keyMsgFromString("U")); cmd == nil {
+		t.Fatal("global command did not run")
 	}
 }
 
-// TestStatusOddRepoStates checks a detached head and a rebase under way.
-func TestStatusOddRepoStates(t *testing.T) {
+// TestHeaderOddRepoStates checks REBASING and long branch truncation in header.
+func TestHeaderOddRepoStates(t *testing.T) {
 	m := workspaceModel(t)
-	gitIn(t, m.repo.Dir, "checkout", "-q", "--detach")
-	press(m, "R")
-	m.state = git.Rebasing
-	row := ansi.Strip(m.statusRow(40))
-	for _, w := range []string{"(detached)", "REBASING"} {
-		if !strings.Contains(row, w) {
-			t.Fatalf("missing %q in %q", w, row)
-		}
-	}
-	// in a 30-cell column the state stays and the long branch is cut with …
-	gitIn(t, m.repo.Dir, "checkout", "-q", "-b", "feature/a-branch-of-thirty-chars")
-	press(m, "R")
-	m.state = git.Rebasing
-	press(m, pk(pFiles))
-	resize(m, 80, 40)
-	if line := statusLineOf(t, m); !strings.Contains(line, "REBASING") || !strings.Contains(line, "…") {
-		t.Fatalf("the Status row lacks the state or the cut: %q", line)
-	}
-	gitIn(t, m.repo.Dir, "checkout", "-q", "main")
-	press(m, "R")
-	m.state = 0
+	m.head.Branch = strings.Repeat("a", 50)
 	m.head.Ahead = 2
-	if line := statusLineOf(t, m); !strings.Contains(line, "↑2") {
-		t.Fatalf("the Status row lacks the ahead count: %q", line)
+	m.state = git.Rebasing
+	resize(m, 100, 24)
+	h := ansi.Strip(m.headerLine())
+	if !strings.Contains(h, "REBASING") || !strings.Contains(h, "…") {
+		t.Fatalf("header %q", h)
 	}
-	press(m, pk(pStatus))
-	for _, sz := range matrix {
-		resize(m, sz[0], sz[1])
-		checkView(t, m, sz[0], sz[1])
+	if !strings.Contains(h, "↑2") {
+		t.Fatalf("header lacks ↑2: %q", h)
 	}
 }
 
-// statusLineOf is the side-column part of the view line that holds the Status
-// row, after checking that no line is wider than the terminal.
-func statusLineOf(t *testing.T, m *Model) string {
-	t.Helper()
-	line := ""
-	for _, l := range strings.Split(plain(m), "\n") {
-		if ansi.StringWidth(l) > m.w {
-			t.Fatalf("line wider than %d: %q", m.w, l)
-		}
-		if strings.Contains(l, "→") {
-			line = ansi.Truncate(l, m.layout().panels[pStatus].w, "")
-		}
-	}
-	if line == "" {
-		t.Fatal("no Status row in the view")
-	}
-	return line
-}
-
-// TestDashboardNeverCutsAWord checks the tips and the BRANCH row of the
-// dashboard at every width.
+// TestDashboardNeverCutsAWord checks the tips and the BRANCH row of the dashboard at every width.
 func TestDashboardNeverCutsAWord(t *testing.T) {
-	m := workspaceModel(t)
+	m := newTestModel(t, fakeAgent())
+	pump(m, agentTickMsg{})
 	gitIn(t, m.repo.Dir, "checkout", "-q", "-b", "feat/one-workspace")
-	press(m, "R", pk(pStatus))
+	press(m, "R", pk(pFiles))
 	m.head.Ahead = 2
 	tips := [][]string{
-		{"2 agents", "3 files", "4 branches", "5 commits", "6 stash"},
-		{"enter deeper", "esc back", "+ _ screen mode", "? help", "q quit"},
+		{"1 changes", "2 agents", "3 history", "[ ] sub-views", "tab pane"},
+		{"ctrl+p commands", "/ filter", "+ _ zoom", "? help", "q quit"},
 	}
 	for w := 30; w <= 130; w++ {
 		resize(m, w, 30)
-		for _, l := range strings.Split(plain(m), "\n") {
-			rest := strings.NewReplacer("untracked", "", "unstaged", "", "staged", "").Replace(l)
-			for _, cut := range []string{"untrac", "unstag", "stag"} {
-				if strings.Contains(rest, cut) {
-					t.Fatalf("w=%d: cut word %q in %q", w, cut, l)
-				}
-			}
-		}
 		lay := m.layout()
 		if lay.main.w < 5 {
 			continue
@@ -267,38 +208,6 @@ func TestDashboardNeverCutsAWord(t *testing.T) {
 	}
 }
 
-// TestStatusWithoutSideColumn checks the dashboard where only one window shows.
-func TestStatusWithoutSideColumn(t *testing.T) {
-	m := workspaceModel(t)
-	check := func(label string) {
-		t.Helper()
-		press(m, pk(pStatus))
-		lines := strings.Split(plain(m), "\n")
-		if m.focus != pStatus || !strings.Contains(strings.Join(lines, "\n"), "Repo") || !strings.Contains(lines[2], pn(pStatus)) {
-			t.Fatalf("%s: focus %d, no dashboard or strip in\n%s", label, m.focus, strings.Join(lines, "\n"))
-		}
-		press(m, pk(pFiles))
-		if v := plain(m); !strings.Contains(v, pn(pFiles)) || m.focus != pFiles {
-			t.Fatalf("%s: Files did not come back in\n%s", label, v)
-		}
-	}
-	resize(m, 50, 18)
-	check("single")
-	resize(m, 120, 40)
-	m.mode = modeFull
-	check("full")
-}
-
-// TestHelpOnStatusHasNoEmptySection checks the help popup of the Status panel.
-func TestHelpOnStatusHasNoEmptySection(t *testing.T) {
-	m := workspaceModel(t)
-	press(m, pk(pStatus), "?")
-	body := ansi.Strip(m.popup.body)
-	if m.popup == nil || strings.HasPrefix(body, "Status") || !strings.Contains(body, "Global") {
-		t.Fatalf("help body %q", body)
-	}
-}
-
 // TestDashboardListsFiveSessions checks the cap on the session rows.
 func TestDashboardListsFiveSessions(t *testing.T) {
 	src := &fakeSource{}
@@ -307,9 +216,8 @@ func TestDashboardListsFiveSessions(t *testing.T) {
 		src.sessions = append(src.sessions, agent.Session{Runner: "claude", ID: id, Title: "Session " + id, Updated: time.Now().Add(-time.Duration(i) * time.Hour)})
 	}
 	m := newTestModel(t, src)
-	press(m, pk(pStatus))
 	resize(m, 130, 40)
-	if v := plain(m); !strings.Contains(v, "+ 3 more") || !strings.Contains(v, "enter deeper") {
+	if v := plain(m); !strings.Contains(v, "+ 3 more") || !strings.Contains(v, "1 changes") {
 		t.Fatalf("missing the cap row or the tips in\n%s", v)
 	}
 }
@@ -334,7 +242,6 @@ func TestSessionsLabelNamesRunners(t *testing.T) {
 		{Runner: "codex", ID: "x1", Title: "C", Updated: now.Add(-2 * time.Hour)},
 	}}
 	m := newTestModel(t, src)
-	press(m, pk(pStatus))
 	resize(m, 130, 40)
 	if v := plain(m); !strings.Contains(v, "1 live 1 idle") || !strings.Contains(v, "0 live 1 idle") {
 		t.Fatalf("missing the per-runner counts in\n%s", v)

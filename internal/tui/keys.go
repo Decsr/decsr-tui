@@ -23,8 +23,10 @@ func keyStr(msg tea.KeyMsg) string {
 func keyMsgFromString(s string) tea.KeyMsg {
 	named := map[string]tea.KeyType{
 		"enter": tea.KeyEnter, "esc": tea.KeyEsc, "tab": tea.KeyTab, "shift+tab": tea.KeyShiftTab,
+		"backspace": tea.KeyBackspace, "ctrl+b": tea.KeyCtrlB, "ctrl+c": tea.KeyCtrlC, "ctrl+p": tea.KeyCtrlP,
 		"ctrl+g": tea.KeyCtrlG, "ctrl+d": tea.KeyCtrlD, "ctrl+u": tea.KeyCtrlU, "ctrl+j": tea.KeyCtrlJ, "ctrl+k": tea.KeyCtrlK,
-		"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
+		"ctrl+n": tea.KeyCtrlN,
+		"up":     tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
 		"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown,
 	}
 	if t, ok := named[s]; ok {
@@ -44,11 +46,21 @@ func showKey(k string) string {
 }
 
 var globalBindings = []binding{
-	{"tab", "next panel"}, {"1", "jump to panel 1-6"}, {"f", "fetch (not in Commits/Agents)"}, {"p", "pull"}, {"P", "push"},
-	{"z", "undo (reflog)"}, {"Z", "redo"},
-	{"R", "refresh"}, {"/", "filter"}, {"x", "action menu"}, {"?", "help"}, {"@", "toggle command log"},
-	{"+", "next screen mode"}, {"_", "previous screen mode"},
-	{"m", "merge/rebase menu"}, {"esc", "back / cancel network op"}, {"q", "quit"},
+	{"1 .. 6", "Activity views (Explorer / Search / SCM / Compare / Agents / Plugins)"},
+	{"ctrl+b", "toggle Right Sidebar open/closed"},
+	{"tab / ← / →", "focus Left Preview ↔ Right Sidebar (or collapse/expand)"},
+	{"ctrl+p / :", "open fuzzy Command Palette"},
+	{"/", "live inline filter (or edit Search query)"},
+	{"+ / _", "cycle zoom (Normal / Half / Full)"},
+	{"@", "toggle command log drawer"},
+	{"ctrl+d / u", "scroll Left Preview"},
+	{"f / p / P", "fetch / pull / push"},
+	{"z / Z", "undo / redo (reflog)"},
+	{"R", "refresh"},
+	{"m", "merge/rebase menu"},
+	{"?", "help"},
+	{"esc", "back / clear filter / cancel op"},
+	{"q", "quit"},
 }
 
 // withSecond puts b second in bs.
@@ -68,7 +80,27 @@ func (m *Model) bindings() []binding {
 			{"tab", "staged/unstaged"}, {"j", "down"}, {"k", "up"}, {"esc", "back"}}
 	}
 	if m.mainFocus {
-		return []binding{{"j", "scroll down"}, {"k", "scroll up"}, {"G", "bottom"}, {"esc", "back"}}
+		return []binding{{"j", "scroll down"}, {"k", "scroll up"}, {"G", "bottom"}, {"→ / tab", "sidebar"}, {"esc", "back"}}
+	}
+	switch m.sidebarPanel() {
+	case pExplorer:
+		return []binding{{"enter", "fold/preview"}, {".", "hidden files"}, {"e", "edit"}, {"/", "filter"}}
+	case pSearch:
+		return []binding{{"/", "edit query"}, {"enter", "focus preview"}, {"e", "edit"}}
+	case pCompare:
+		return []binding{{"b", "base ref"}, {"t", "target ref"}, {"s", "swap"}, {"enter", "focus diff"}}
+	case pPlugins:
+		if meta, ok := m.plugins.meta[m.plugins.list.key]; ok && meta.isHeader {
+			return []binding{{"enter", "fold/unfold"}, {"/", "filter"}}
+		}
+		if meta, ok := m.plugins.meta[m.plugins.list.key]; ok && meta.sec == pSecCustom {
+			return []binding{{"enter", "run command"}, {"/", "filter"}}
+		}
+		return []binding{{"enter", "focus preview"}, {"e", "edit file"}, {"/", "filter"}}
+	case pSCM:
+		if meta, ok := m.scm.meta[m.scm.list.key]; ok && meta.isHeader {
+			return []binding{{"enter", "fold/unfold"}, {"j/k", "navigate"}}
+		}
 	}
 	switch m.focus {
 	case pFiles:
@@ -154,31 +186,50 @@ func (m *Model) bindings() []binding {
 	return nil
 }
 
-func (m *Model) actionMenu() {
-	var items []menuItem
-	for _, b := range m.bindings() {
-		b := b
-		items = append(items, menuItem{label: fmt.Sprintf("%-7s %s", showKey(b.key), b.desc), fn: func() tea.Cmd {
-			return m.key(keyMsgFromString(b.key))
-		}})
-	}
-	for _, cc := range m.customHere() {
-		cc := cc
-		items = append(items, menuItem{label: fmt.Sprintf("%-7s Custom: %s", showKey(cc.Key), cc.Description), fn: func() tea.Cmd {
-			return m.runCustom(cc)
-		}})
-	}
-	m.popup = newMenu(panelNames[m.focus]+" actions", items)
-}
-
 // key routes a key press.
 func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 	if m.popup != nil {
 		return m.popupKey(msg)
 	}
 	k := keyStr(msg)
+	if k == "ctrl+c" {
+		if m.net != nil {
+			m.net.cancel()
+		}
+		m.quit = true
+		return nil
+	}
+	if k == "ctrl+b" {
+		m.sidebarOpen = !m.sidebarOpen
+		if !m.sidebarOpen {
+			m.mainFocus = true
+			m.stopInlineFilter(false)
+			m.search.typing = false
+		} else {
+			m.mainFocus = false
+		}
+		return nil
+	}
+	if m.filtering {
+		return m.inlineFilterKey(msg, k)
+	}
+	if !m.mainFocus && m.sidebarPanel() == pSearch && m.search.typing {
+		if k == "ctrl+p" {
+			m.openPalette()
+			return nil
+		}
+		if k == "tab" {
+			m.search.typing = false
+			m.search.input.Blur()
+			m.mainFocus = true
+			return nil
+		}
+		if cmd, ok := m.searchMsgKey(msg); ok {
+			return cmd
+		}
+	}
 	switch k {
-	case "ctrl+c", "q":
+	case "q":
 		if m.net != nil {
 			m.net.cancel()
 		}
@@ -207,6 +258,27 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.todoKey(k)
 	}
 	if m.mainFocus {
+		switch k {
+		case "tab", "r", "right", "l":
+			if k == "r" {
+				break
+			}
+			if m.sidebarOpen {
+				m.mainFocus = false
+			}
+			return nil
+		case "1", "2", "3", "4", "5", "6":
+			return m.switchActivity(activityView(k[0] - '1'))
+		case "ctrl+p", ":", "x":
+			m.openPalette()
+			return nil
+		case "?":
+			m.helpPopup()
+			return nil
+		case "@":
+			m.showLog = !m.showLog
+			return nil
+		}
 		return m.scrollKey(k)
 	}
 	if cc, ok := m.customFor(k); ok {
@@ -214,27 +286,24 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch k {
 	case "1", "2", "3", "4", "5", "6":
-		m.focus = panelID(k[0] - '1')
-		return nil
-	case "tab", "l", "right":
-		m.focus = (m.focus + 1) % numPanels
-		return nil
-	case "shift+tab", "h", "left":
-		m.focus = (m.focus + numPanels - 1) % numPanels
+		return m.switchActivity(activityView(k[0] - '1'))
+	case "tab":
+		m.mainFocus = !m.mainFocus
 		return nil
 	case "?":
 		m.helpPopup()
 		return nil
-	case "x":
-		if m.focus != pStatus || len(m.customHere()) > 0 {
-			m.actionMenu()
-		}
+	case "ctrl+p", ":", "x":
+		m.openPalette()
 		return nil
 	case "/":
-		if m.focus == pStatus {
+		if m.sidebarPanel() == pSearch {
+			m.search.typing = true
+			m.search.input.Focus()
 			return nil
 		}
-		return m.filterPrompt()
+		m.startInlineFilter()
+		return nil
 	case "@":
 		m.showLog = !m.showLog
 		return nil
@@ -242,25 +311,84 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 	if cmd, ok := m.panelKey(k); ok {
 		return cmd
 	}
+	if k == "left" || k == "h" {
+		if cmd := m.navLeft(); cmd != nil {
+			return cmd
+		}
+		if m.branches.drill == nil && m.commits.sub == nil && m.agents.drill == nil {
+			m.mainFocus = true
+		}
+		return nil
+	}
+	if k == "right" || k == "l" {
+		return nil
+	}
 	return m.globalKey(k)
 }
 
-func (m *Model) panelKey(k string) (tea.Cmd, bool) {
-	switch m.focus {
-	case pStatus: // not a list: the cursor keys do nothing
-		switch k {
-		case "j", "k", "up", "down", "home", "end", "enter", " ":
-			return nil, true
+func (m *Model) inlineFilterKey(msg tea.KeyMsg, k string) tea.Cmd {
+	switch k {
+	case "esc":
+		m.stopInlineFilter(true)
+		return nil
+	case "enter":
+		m.stopInlineFilter(false)
+		return nil
+	case "up", "down", "ctrl+k", "ctrl+j":
+		m.stopInlineFilter(false)
+		move := "down"
+		if k == "up" || k == "ctrl+k" {
+			move = "up"
 		}
-		return nil, false
-	case pFiles:
-		return m.filesKey(k)
+		if cmd, ok := m.panelKey(move); ok {
+			return cmd
+		}
+		return nil
+	}
+	m.filterIn, _ = m.filterIn.Update(msg)
+	m.listOf(m.sidebarPanel()).filter = m.filterIn.Value()
+	return nil
+}
+
+func (m *Model) navLeft() tea.Cmd {
+	switch m.effectiveFocus() {
+	case pBranches:
+		if m.branches.drill != nil {
+			if cmd, ok := m.branchDrillKey("esc"); ok {
+				return cmd
+			}
+		}
+	case pCommits:
+		if m.commits.sub != nil {
+			m.commits.sub = nil
+			return nil
+		}
+	case pAgent:
+		if m.agents.drill != nil {
+			if cmd, ok := m.drillKey("esc"); ok {
+				return cmd
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Model) panelKey(k string) (tea.Cmd, bool) {
+	switch m.sidebarPanel() {
+	case pSCM:
+		return m.scmKey(k)
+	case pExplorer:
+		return m.explorerKey(k)
+	case pSearch:
+		return m.searchMsgKey(keyMsgFromString(k))
+	case pCompare:
+		return m.compareKey(k)
+	case pPlugins:
+		return m.pluginsKey(k)
 	case pBranches:
 		return m.branchesKey(k)
 	case pCommits:
 		return m.commitsKey(k)
-	case pStash:
-		return m.stashKey(k)
 	case pAgent:
 		return m.agentsKey(k)
 	}
@@ -274,8 +402,9 @@ func (m *Model) globalKey(k string) tea.Cmd {
 			m.net.cancel()
 			return nil
 		}
-		if l := m.listOf(m.focus); l.filter != "" {
+		if l := m.listOf(m.sidebarPanel()); l.filter != "" {
 			l.filter = ""
+			m.filterIn.SetValue("")
 		}
 	case "z":
 		return m.undoRedo(false)
@@ -348,13 +477,4 @@ func (m *Model) stateMenu() {
 		{"c", "Continue", func() tea.Cmd { return m.do(m.repo.Continue) }},
 		{"a", "Abort", func() tea.Cmd { return m.do(m.repo.Abort) }},
 	})
-}
-
-func (m *Model) filterPrompt() tea.Cmd {
-	l := m.listOf(m.focus)
-	m.popup = newInput("Filter "+panelNames[m.focus], l.filter, func(s string) tea.Cmd {
-		l.filter = s
-		return nil
-	})
-	return nil
 }

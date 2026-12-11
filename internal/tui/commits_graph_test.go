@@ -89,7 +89,7 @@ func TestAllBranchesToggle(t *testing.T) {
 	if !m.commits.all {
 		t.Fatal("all is off")
 	}
-	if v := plain(m); !strings.Contains(v, "5 Commits · all") {
+	if v := plain(m); !strings.Contains(v, "COMMITS · all") {
 		t.Fatalf("no title in\n%s", v)
 	}
 	if r := rowOf(m, "S"); !strings.Contains(r, "◯") || !strings.Contains(r, "[side]") {
@@ -101,9 +101,8 @@ func TestAllBranchesToggle(t *testing.T) {
 	gitIn(t, m.repo.Dir, "checkout", "-q", "feat")
 	press(m, "R")
 	pump(m, tea.WindowSizeMsg{Width: 80, Height: 24})
-	m.focus = pFiles
-	if v := plain(m); !strings.Contains(v, pn(pCommits)+" · "+shortOf(m, "F1")) {
-		t.Fatalf("no summary in\n%s", v)
+	if v := plain(m); !strings.Contains(v, shortOf(m, "F1")) {
+		t.Fatalf("no F1 in\n%s", v)
 	}
 	pump(m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	press(m, pk(pCommits), "ctrl+g")
@@ -162,8 +161,7 @@ func bindingKeys(m *Model) string {
 
 func TestRewriteKeysHiddenOutsideTheCurrentBranch(t *testing.T) {
 	m := graphModel(t)
-	m.focus = pCommits
-	press(m, "ctrl+g")
+	press(m, pk(pCommits), "ctrl+g")
 	selectCommit(t, m, "S")
 	if got := bindingKeys(m); got != "enter ctrl+g g C V t esc" {
 		t.Fatalf("keys %q", got)
@@ -196,11 +194,11 @@ func TestFilterHidesTheGraph(t *testing.T) {
 	press(m, pk(pCommits), "/")
 	typeText(m, "init")
 	press(m, "enter")
-	its := m.items(pCommits, 60)
+	its := m.items(pSCM, 60)
 	if len(its) != 1 || !strings.Contains(its[0].styled, "init") || strings.Contains(its[0].styled, "◯") {
 		t.Fatalf("rows %+v", its)
 	}
-	m.commits.list.filter = ""
+	m.scm.list.filter = ""
 	if r := rowOf(m, "init"); !strings.Contains(r, "◯") {
 		t.Fatalf("no graph: %q", r)
 	}
@@ -324,7 +322,7 @@ func TestGraphWithoutCommits(t *testing.T) {
 	pump(m, tea.WindowSizeMsg{Width: 120, Height: 40})
 	drain(m, m.startup())
 	press(m, pk(pCommits), "ctrl+g")
-	if m.popup != nil || len(m.items(pCommits, 60)) != 0 || !strings.Contains(plain(m), "no commits") {
+	if m.popup != nil || len(m.items(pCommits, 60)) != 0 || !strings.Contains(plain(m), "COMMITS") || !strings.Contains(plain(m), "(0)") {
 		t.Fatalf("popup %v rows %d", m.popup != nil, len(m.items(pCommits, 60)))
 	}
 

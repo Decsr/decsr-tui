@@ -51,11 +51,13 @@ func TestWorkspaceFitsEverySize(t *testing.T) {
 		useTheme(t, theme)
 		m := workspaceModel(t)
 		for _, sz := range matrix {
-			for p := panelID(0); p < numPanels; p++ {
-				f := pk(p)
-				name := fmt.Sprintf("%s %dx%d focus %s", theme, sz[0], sz[1], f)
+			for a := activityView(0); a < numActivities; a++ {
+				name := fmt.Sprintf("%s %dx%d act %d", theme, sz[0], sz[1], a)
 				resize(m, sz[0], sz[1])
-				press(m, f)
+				pump(m, keyMsgFromString(fmt.Sprint(int(a)+1)))
+				if a == actSearch {
+					press(m, "esc")
+				}
 				ls := checkView(t, m, sz[0], sz[1])
 				if strings.Contains(ansi.Strip(ls[0]), "…") {
 					t.Fatalf("%s: the header is cut: %q", name, ansi.Strip(ls[0]))
@@ -63,64 +65,40 @@ func TestWorkspaceFitsEverySize(t *testing.T) {
 				if foot := strings.TrimRight(ansi.Strip(ls[len(ls)-1]), " "); !strings.HasSuffix(foot, "help") {
 					t.Fatalf("%s: the footer lacks its anchor: %q", name, foot)
 				}
-				lay := m.layout()
-				if lay.side != sideStrip && len(lay.panels) > 0 {
-					v := plain(m)
-					for i, n := range panelNames {
-						if !strings.Contains(v, fmt.Sprintf("%d %s", i+1, n)) {
-							t.Fatalf("%s: panel %d %s missing:\n%s", name, i+1, n, v)
-						}
-					}
-					continue
-				}
-				strip := ansi.Strip(ls[2+lay.strip.y])
-				for i := range panelNames {
-					if !strings.Contains(strip, fmt.Sprint(i+1)) {
-						t.Fatalf("%s: strip lacks %d: %q", name, i+1, strip)
-					}
-				}
-				want := fmt.Sprintf("%d %s", int(m.focus)+1, panelNames[m.focus])
-				if !strings.Contains(strip, want) {
-					t.Fatalf("%s: strip lacks %q: %q", name, want, strip)
-				}
 			}
 		}
 	}
 }
 
-func TestTitleRows(t *testing.T) {
+func TestPanelTitlesAndCounts(t *testing.T) {
 	m := workspaceModel(t)
-	resize(m, 80, 24)
-	v := plain(m)
-	for _, want := range []string{pn(pBranches) + " · main", pn(pCommits) + " · " + m.commits.commits[0].Short, pn(pStash) + " · 0", pn(pAgent) + " · ● live"} {
-		if !strings.Contains(v, want) {
-			t.Fatalf("missing %q in\n%s", want, v)
-		}
-	}
-	press(m, pk(pBranches))
-	if v := plain(m); !strings.Contains(v, pn(pFiles)+" · 1") {
-		t.Fatalf("missing the file count in\n%s", v)
+	resize(m, 100, 30)
+	press(m, "3")
+	if v := plain(m); !strings.Contains(v, "SOURCE CONTROL · 1") || !strings.Contains(v, "CHANGES (1)") {
+		t.Fatalf("missing Source Control count in\n%s", v)
 	}
 	c := newTestModel(t, fakeAgent())
-	resize(c, 80, 24)
-	press(c, pk(pBranches))
-	if v := plain(c); !strings.Contains(v, pn(pFiles)+" · clean") {
-		t.Fatalf("missing clean in\n%s", v)
+	resize(c, 100, 30)
+	press(c, "3")
+	if v := plain(c); !strings.Contains(v, "working tree clean") {
+		t.Fatalf("missing clean empty state in\n%s", v)
+	}
+	press(m, "5")
+	if v := plain(m); !strings.Contains(v, "Sessions · follow") {
+		t.Fatalf("missing Sessions · follow in\n%s", v)
 	}
 }
 
 func TestScreenModes(t *testing.T) {
 	m := workspaceModel(t)
+	resize(m, 120, 40)
 	press(m, "+")
-	if m.mode != modeHalf || m.layout().panels[0].w != 60 {
+	if m.mode != modeHalf || m.layout().panels[0].w != 58 {
 		t.Fatalf("mode %v, panel width %d", m.mode, m.layout().panels[0].w)
 	}
 	press(m, "+")
 	if m.mode != modeFull || m.layout().main.w != 0 {
 		t.Fatalf("mode %v, main width %d", m.mode, m.layout().main.w)
-	}
-	if !strings.Contains(plain(m), pn(pBranches)) {
-		t.Fatal("full mode lost the title rows")
 	}
 	press(m, "+")
 	if m.mode != modeNormal {
@@ -134,17 +112,17 @@ func TestScreenModes(t *testing.T) {
 	press(m, "+", "+") // normal, then half
 	press(m, pk(pFiles), "enter")
 	lay := m.layout()
-	if m.main.stg == nil || lay.strip.h != 1 || len(lay.panels) != 0 || lay.main.h != 35 {
-		t.Fatalf("staging in half mode: stg=%v strip=%+v panels=%d main=%+v", m.main.stg != nil, lay.strip, len(lay.panels), lay.main)
+	if m.main.stg == nil || len(lay.panels) != 1 || lay.main.w != 59 || lay.main.h != 38 {
+		t.Fatalf("staging in half mode: stg=%v panels=%d main=%+v", m.main.stg != nil, len(lay.panels), lay.main)
 	}
 	press(m, "esc")
 	if m.main.stg != nil || m.mode != modeHalf {
 		t.Fatalf("staging %v, mode %v", m.main.stg != nil, m.mode)
 	}
 
-	press(m, "/", "+")
+	press(m, "ctrl+p", "+")
 	if m.mode != modeHalf {
-		t.Fatalf("mode changed under a popup: %v", m.mode)
+		t.Fatalf("mode changed under palette popup: %v", m.mode)
 	}
 	press(m, "esc")
 }
@@ -181,53 +159,32 @@ func TestTooSmall(t *testing.T) {
 	}
 }
 
-func TestMouseOnCollapsedPanels(t *testing.T) {
+func TestMouseActivityBarAndRightSidebar(t *testing.T) {
 	m := workspaceModel(t)
-	resize(m, 80, 24)
-	press(m, pk(pFiles))
-	wheel := tea.MouseMsg{X: 5, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown}
-	click := tea.MouseMsg{X: 5, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
-	row := 0
-	for _, pr := range m.layout().panels {
-		if pr.id == pCommits {
-			row = pr.y
-		}
-	}
-	wheel.Y, click.Y = 2+row, 2+row
-	cur := m.commits.list.cur
-	pump(m, wheel)
-	if m.focus != pFiles || m.commits.list.cur != cur {
-		t.Fatalf("a wheel on a title row acted: focus %v cur %d", m.focus, m.commits.list.cur)
-	}
-	pump(m, click)
-	if m.focus != pCommits {
-		t.Fatalf("focus %v, want Commits", m.focus)
+	resize(m, 100, 24)
+	press(m, "3")
+
+	// Click Explorer icon (index 0) on far-right Activity Bar.
+	bar := m.layout().actBar
+	pump(m, tea.MouseMsg{X: bar.x + 1, Y: 1 + bar.y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if m.activity != actExplorer {
+		t.Fatalf("click far-right Activity Bar Explorer: activity=%v", m.activity)
 	}
 
-	s := workspaceModel(t)
-	writeFile(t, s.repo.Dir, "n1.txt", "x\n")
-	writeFile(t, s.repo.Dir, "n2.txt", "x\n")
-	press(s, "R")
-	resize(s, 30, 10)
-	press(s, pk(pFiles), "j", "j", "j")
-	last := len(s.files.files) - 1
-	if last < 2 || s.files.list.cur != last {
-		t.Fatalf("files %d, cursor %d", len(s.files.files), s.files.list.cur)
+	// Narrow stacked mode: click Activity icon on row 0 top bar.
+	resize(m, 65, 24)
+	hb := narrowActivityBounds(m.w)[actAgents]
+	pump(m, tea.MouseMsg{X: (hb.start + hb.end) / 2, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if m.activity != actAgents {
+		t.Fatalf("click narrow top bar Agents: activity=%v", m.activity)
 	}
-	s.View() // lays out the panel window the mouse reads
-	for _, b := range []tea.MouseButton{tea.MouseButtonLeft, tea.MouseButtonWheelDown} {
-		pump(s, tea.MouseMsg{X: 5, Y: 2, Action: tea.MouseActionPress, Button: b})
-		if s.focus != pFiles || s.files.list.cur != last {
-			t.Fatalf("strip, button %v: focus %v cur %d", b, s.focus, s.files.list.cur)
-		}
-	}
-	pump(s, tea.MouseMsg{X: 5, Y: 3, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	if s.focus != pFiles || s.files.list.cur != last {
-		t.Fatalf("top border: focus %v cur %d", s.focus, s.files.list.cur)
-	}
-	pump(s, tea.MouseMsg{X: 5, Y: 4, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	if s.files.list.cur != 0 {
-		t.Fatalf("first content row: cur %d, want 0", s.files.list.cur)
+
+	// Click Left Preview pane to focus it.
+	resize(m, 100, 24)
+	mainR := m.layout().main
+	pump(m, tea.MouseMsg{X: mainR.x + 2, Y: 1 + mainR.y + 2, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if !m.mainFocus {
+		t.Fatal("clicking Left Preview pane should focus it")
 	}
 }
 
@@ -239,7 +196,7 @@ func TestStagingKeepsBottomBorder(t *testing.T) {
 		t.Fatal("staging view closed")
 	}
 	ls := checkView(t, m, 30, 8)
-	if l := ansi.Strip(ls[8-3]); !strings.Contains(l, "╰") {
+	if l := ansi.Strip(ls[8-2]); !strings.Contains(l, "╰") {
 		t.Fatalf("no bottom border: %q", l)
 	}
 }
@@ -299,31 +256,15 @@ func TestStripWithoutColour(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.Ascii)
 	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
 	m := workspaceModel(t)
-	resize(m, 30, 10)
-	press(m, pk(pFiles))
-	if l := ansi.Strip(strings.Split(m.View(), "\n")[2]); !strings.Contains(l, "["+pn(pFiles)+"]") {
-		t.Fatalf("strip: %q", l)
+	resize(m, 90, 24)
+	press(m, "3")
+	v := ansi.Strip(m.View())
+	if !strings.Contains(v, "[G]") {
+		t.Fatalf("wide activity bar lacks ASCII bracket marker [G]:\n%s", v)
 	}
-}
-
-func TestLongBranchInTitleRow(t *testing.T) {
-	m := workspaceModel(t)
-	name := strings.Repeat("b", 60)
-	gitIn(t, m.repo.Dir, "checkout", "-q", "-b", name)
-	press(m, "R")
-	resize(m, 80, 24)
-	press(m, pk(pFiles))
-	ls := checkView(t, m, 80, 24)
-	found := false
-	for _, l := range ls {
-		if p := ansi.Strip(l); strings.Contains(p, pn(pBranches)) {
-			found = true
-			if !strings.Contains(p, "…") {
-				t.Fatalf("branch title row not cut: %q", p)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("no Branches title row")
+	resize(m, 65, 24)
+	head := ansi.Strip(strings.Split(m.View(), "\n")[0])
+	if !strings.Contains(head, "[3G]") {
+		t.Fatalf("narrow top bar lacks ASCII bracket marker [3G]: %q", head)
 	}
 }

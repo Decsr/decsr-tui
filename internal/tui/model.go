@@ -14,12 +14,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/config"
 	"github.com/Decsr/decsr-tui/internal/git"
+	"github.com/Decsr/decsr-tui/internal/plugins"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
@@ -32,17 +35,26 @@ const (
 	pBranches
 	pCommits
 	pStash
+	pSCM
+	pExplorer
+	pSearch
+	pCompare
+	pPlugins
 	numPanels
 )
 
-var panelNames = [numPanels]string{"Status", "Agents", "Files", "Branches", "Commits", "Stash"}
+var panelNames = [numPanels]string{
+	"Status", "Agents", "Files", "Branches", "Commits", "Stash",
+	"Source Control", "Explorer", "Search", "Compare", "Plugins",
+}
 
 // Options are the command line choices.
 type Options struct {
-	Session     string        // open the session whose id starts with this
-	SessionFile string        // file containing the single active session id to track
-	Dock        bool          // compact right-rail Flight Deck mode
-	Config      config.Config // zero value means the defaults
+	Session       string           // open the session whose id starts with this
+	SessionFile   string           // file containing the single active session id to track
+	Dock          bool             // compact right-rail Flight Deck mode
+	Config        config.Config    // zero value means the defaults
+	PluginSources *plugins.Sources // injectable for tests; nil uses DefaultSources
 }
 
 // logBuf is the command log; git commands append from other goroutines.
@@ -81,15 +93,27 @@ type Model struct {
 	opts Options
 	cfg  config.Config
 
-	w, h      int
-	focus     panelID
-	mainFocus bool       // the main pane has focus (scroll mode)
-	mode      screenMode // normal, half or full; kept while the program runs
+	w, h        int
+	activity    activityView
+	sidebarOpen bool
+	focus       panelID
+	mainFocus   bool       // the left preview pane has focus
+	mode        screenMode // normal, half or full; kept while the program runs
+	userMoved   bool       // true once the user switches view manually
+
+	filtering bool
+	filterIn  textinput.Model
 
 	head     git.Head
 	state    git.RepoState
 	headHash string
 	gen      int // bumps whenever git data changed
+
+	scm      scmPanel
+	explorer explorerPanel
+	search   searchPanel
+	compare  comparePanel
+	plugins  pluginsPanel
 
 	files    filesPanel
 	branches branchesPanel
@@ -121,9 +145,9 @@ type Model struct {
 	reopen      string                  // the session to open when the lists of a switched worktree arrive
 	dockSession string                  // active session id last read from opts.SessionFile
 	others      []agent.Session         // the sessions of the other worktrees, from the last full listing
-	partial int                     // the partial listings since the last full one
-	note    notice
-	clock   func() time.Time // nil means time.Now; tests set it
+	partial     int                     // the partial listings since the last full one
+	note        notice
+	clock       func() time.Time // nil means time.Now; tests set it
 
 	links     links                   // the marks on file rows and commit rows
 	scans     map[string]sessionLinks // by session id
@@ -142,13 +166,32 @@ func New(dir string, src agent.Source, opts Options) (*Model, error) {
 	if opts.Config.Refresh.GitSeconds <= 0 {
 		opts.Config = config.Default()
 	}
-	focus := pStatus
-	showLog := true
+	focus := pFiles
+	act := actSCM
 	if opts.Dock {
 		focus = pAgent
-		showLog = false
+		act = actAgents
 	}
-	m := &Model{repo: repo, src: src, opts: opts, cfg: opts.Config, log: &logBuf{}, showLog: showLog, focus: focus}
+	fi := textinput.New()
+	fi.Prompt = ""
+	fi.Cursor.SetMode(cursor.CursorStatic)
+	m := &Model{
+		repo:        repo,
+		src:         src,
+		opts:        opts,
+		cfg:         opts.Config,
+		log:         &logBuf{},
+		showLog:     false,
+		activity:    act,
+		sidebarOpen: true,
+		focus:       focus,
+		filterIn:    fi,
+		scm:         newSCMPanel(),
+		explorer:    newExplorerPanel(),
+		search:      newSearchPanel(),
+		compare:     newComparePanel(),
+		plugins:     newPluginsPanel(),
+	}
 	repo.LogFunc = m.log.add
 	m.spin = spinner.New(spinner.WithSpinner(pixelSpinner))
 	m.files = filesPanel{tree: true, collapsed: map[string]bool{}}
@@ -439,6 +482,11 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case mainMsg:
 		if msg.seq == m.main.seq {
 			m.main.apply(msg.ident, msg.ver, msg.secs)
+			if strings.HasPrefix(msg.ident, "search:") {
+				if h, ok := m.selSearchHit(); ok && h.Line > 5 {
+					m.main.scroll = h.Line - 5
+				}
+			}
 		}
 	case actionMsg:
 		if msg.err != nil {
@@ -475,6 +523,14 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 	case branchLogMsg:
 		m.applyBranchLog(msg)
+	case explorerMsg:
+		m.applyExplorer(msg)
+	case searchMsg:
+		m.applySearch(msg)
+	case compareFilesMsg:
+		m.applyCompareFiles(msg)
+	case pluginsMsg:
+		m.applyPlugins(msg)
 	}
 	return nil
 }
@@ -681,10 +737,11 @@ func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree)
 		}
 		m.say(ui.ResultError, "no session starts with "+prefix)
 	}
-	if m.focus == pStatus && m.popup == nil {
+	if !m.userMoved && m.focus == pFiles && m.activity == actSCM && m.popup == nil {
 		for _, s := range ss {
 			if s.Live {
 				m.focus = pAgent
+				m.activity = actAgents
 				m.agents.follow = true
 				break
 			}
@@ -753,7 +810,15 @@ func (m *Model) switchRepo(dir string) tea.Cmd {
 	m.proofs, m.proving = nil, false
 	m.agents = agentsPanel{follow: true}
 	m.main = mainView{}
+	m.activity, m.sidebarOpen = actSCM, true
 	m.focus, m.mainFocus = pFiles, false
+	m.scm = newSCMPanel()
+	m.explorer = newExplorerPanel()
+	m.search = newSearchPanel()
+	m.compare = newComparePanel()
+	m.plugins = newPluginsPanel()
+	m.filtering = false
+	m.filterIn.SetValue("")
 	m.log.add("switched to worktree " + repo.Dir)
 	return m.startup()
 }
@@ -795,13 +860,145 @@ func (m *Model) logAgentEvents(old, cur agent.Snapshot) {
 
 // ---- lists ----
 
+// sidebarPanel returns the panelID rendered in the Right Sidebar right now.
+func (m *Model) sidebarPanel() panelID {
+	switch m.activity {
+	case actExplorer:
+		return pExplorer
+	case actSearch:
+		return pSearch
+	case actCompare:
+		return pCompare
+	case actAgents:
+		return pAgent
+	case actPlugins:
+		return pPlugins
+	default:
+		if m.branches.drill != nil {
+			return pBranches
+		}
+		if m.commits.sub != nil {
+			return pCommits
+		}
+		return pSCM
+	}
+}
+
+// switchActivity activates one of the 6 VS Code Activity Bar views.
+func (m *Model) switchActivity(a activityView) tea.Cmd {
+	if a < 0 || a >= numActivities {
+		return nil
+	}
+	m.activity = a
+	m.sidebarOpen = true
+	m.mainFocus = false
+	m.userMoved = true
+	m.stopInlineFilter(false)
+	switch a {
+	case actAgents:
+		m.focus = pAgent
+		return m.syncAgents()
+	case actSCM:
+		if m.focus == pAgent || m.focus == pStatus {
+			m.focus = pFiles
+		}
+	case actExplorer:
+		return m.ensureExplorer()
+	case actSearch:
+		m.search.typing = true
+		m.search.input.Focus()
+	case actCompare:
+		return m.ensureCompare()
+	case actPlugins:
+		return m.ensurePlugins()
+	}
+	return nil
+}
+
+// startInlineFilter activates live filtering inside the active right sidebar.
+func (m *Model) startInlineFilter() {
+	p := m.sidebarPanel()
+	l := m.listOf(p)
+	m.filtering = true
+	m.mainFocus = false
+	m.filterIn.SetValue(l.filter)
+	m.filterIn.CursorEnd()
+	m.filterIn.Focus()
+}
+
+// stopInlineFilter exits inline filter mode, optionally clearing the filter text.
+func (m *Model) stopInlineFilter(clear bool) {
+	if clear {
+		p := m.sidebarPanel()
+		m.listOf(p).filter = ""
+		m.filterIn.SetValue("")
+	}
+	m.filtering = false
+	m.filterIn.Blur()
+}
+
+// effectiveFocus normalizes legacy pStatus focus to pFiles.
+func (m *Model) effectiveFocus() panelID {
+	if m.focus == pStatus {
+		return pFiles
+	}
+	return m.focus
+}
+
 // syncLists re-finds every list selection after data or filters changed.
 func (m *Model) syncLists() {
-	for p := pAgent; p < numPanels; p++ {
+	for _, p := range []panelID{pAgent, pFiles, pBranches, pCommits, pStash, pExplorer, pSearch, pCompare, pPlugins} {
 		l := m.listOf(p)
 		items := m.items(p, 40)
 		l.sync(items)
 	}
+	if m.activity == actSCM && m.branches.drill == nil && m.commits.sub == nil {
+		// Ensure m.scm.meta is up to date before checking external updates.
+		_ = m.items(pSCM, 40)
+		f := m.effectiveFocus()
+		meta, hasMeta := m.scm.meta[m.scm.list.key]
+		sec := secChanges
+		switch f {
+		case pCommits:
+			sec = secCommits
+		case pBranches:
+			sec = secBranches
+		case pStash:
+			sec = secStash
+		case pFiles:
+			for _, x := range m.files.files {
+				if x.Path == m.files.list.key && x.Staged != ' ' && !x.Untracked {
+					sec = secStaged
+					break
+				}
+			}
+		}
+		if m.scm.lastChild == nil {
+			m.scm.lastChild = map[panelID]string{}
+		}
+		curChild := m.listOf(f).key
+		childChanged := curChild != "" && curChild != m.scm.lastChild[f]
+		switch {
+		case !hasMeta && curChild != "":
+			m.scm.collapsed[sec] = false
+			m.scm.list.key = scmKey(sec, curChild)
+		case hasMeta && f != meta.panel:
+			m.scm.collapsed[sec] = false
+			if curChild != "" {
+				m.scm.list.key = scmKey(sec, curChild)
+			} else {
+				m.scm.list.key = scmHeaderKey(sec)
+			}
+		case childChanged:
+			m.scm.collapsed[sec] = false
+			m.scm.list.key = scmKey(sec, curChild)
+		}
+		if curChild != "" {
+			m.scm.lastChild[f] = curChild
+		}
+	}
+	l := m.listOf(pSCM)
+	l.sync(m.items(pSCM, 40))
 }
 
 func (m *Model) listOf(p panelID) *list {
@@ -827,6 +1024,16 @@ func (m *Model) listOf(p panelID) *list {
 		return &m.stashes.list
 	case pAgent:
 		return m.agents.activeList()
+	case pSCM:
+		return &m.scm.list
+	case pExplorer:
+		return &m.explorer.list
+	case pSearch:
+		return &m.search.list
+	case pCompare:
+		return &m.compare.list
+	case pPlugins:
+		return &m.plugins.list
 	}
 	return &m.status
 }
@@ -845,6 +1052,16 @@ func (m *Model) items(p panelID, w int) []item {
 		its = m.stashItems(w)
 	case pAgent:
 		its = m.agentItems(w)
+	case pSCM:
+		its = m.scmItems(w)
+	case pExplorer:
+		its = m.explorerItems(w)
+	case pSearch:
+		its = m.searchItems(w)
+	case pCompare:
+		its = m.compareItems(w)
+	case pPlugins:
+		its = m.pluginsItems(w)
 	}
 	return filterItems(its, m.listOf(p).filter)
 }

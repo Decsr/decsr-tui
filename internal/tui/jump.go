@@ -12,6 +12,7 @@ import (
 // jumpToStep shows the step of a mark: Agents focused, drilled into its node
 // on the Steps tab, the cursor on the step, follow off.
 func (m *Model) jumpToStep(r stepRef) tea.Cmd {
+	m.activity, m.sidebarOpen = actAgents, true
 	m.focus, m.mainFocus = pAgent, false
 	m.agents.follow = false
 	m.store.unfolded[r.sid] = true
@@ -143,6 +144,7 @@ func (m *Model) jumpFromStep() tea.Cmd {
 		m.say(ui.ResultInfo, note)
 		return nil
 	}
+	m.activity, m.sidebarOpen = actSCM, true
 	m.focus, m.mainFocus = panel, false
 	switch panel {
 	case pFiles:
@@ -152,10 +154,24 @@ func (m *Model) jumpFromStep() tea.Cmd {
 		}
 		m.files.list.filter = ""
 		m.files.list.key = key
+		m.scm.collapsed[secChanges] = false
+		m.scm.collapsed[secStaged] = false
+		for _, f := range m.files.files {
+			if f.Path == key {
+				if f.Staged != ' ' && !f.Untracked {
+					m.scm.list.key = scmKey(secStaged, key)
+				} else {
+					m.scm.list.key = scmKey(secChanges, key)
+				}
+				break
+			}
+		}
 	case pCommits:
 		m.commits.sub = nil
 		m.commits.list.filter = ""
 		m.commits.list.key = key
+		m.scm.collapsed[secCommits] = false
+		m.scm.list.key = scmKey(secCommits, key)
 	}
 	m.syncLists()
 	return nil

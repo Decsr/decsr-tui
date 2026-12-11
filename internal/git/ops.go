@@ -134,6 +134,10 @@ func (r *Repo) CommitFiles(hash string) ([]ChangedFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseNameStatusZ(out), nil
+}
+
+func parseNameStatusZ(out string) []ChangedFile {
 	var files []ChangedFile
 	toks := strings.Split(out, "\x00")
 	for i := 0; i < len(toks); i++ {
@@ -151,7 +155,7 @@ func (r *Repo) CommitFiles(hash string) ([]ChangedFile, error) {
 		}
 		files = append(files, cf)
 	}
-	return files, nil
+	return files
 }
 
 // ---- branches ----

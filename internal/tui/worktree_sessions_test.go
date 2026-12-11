@@ -376,6 +376,7 @@ func TestLongTitleKeepsItsChip(t *testing.T) {
 	press(m, "R")
 	tick(m)
 	press(m, pk(pAgent))
+	resize(m, 140, 40)
 	l := lineWith(m, "Write the")
 	if !strings.Contains(l, "[feat/tests]") || !strings.Contains(l, "…") {
 		t.Fatalf("tree row = %q", l)

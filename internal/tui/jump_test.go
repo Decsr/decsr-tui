@@ -22,6 +22,7 @@ func drillTo(m *Model, sid, node, act string) {
 	m.openDrill(sid, node)
 	m.agents.drill.steps.key = act
 	m.agents.follow = false
+	m.activity, m.sidebarOpen = actAgents, true
 	m.focus, m.mainFocus = pAgent, false
 	m.syncLists()
 }

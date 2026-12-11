@@ -72,8 +72,9 @@ func TestNoticeAppearsAndExpires(t *testing.T) {
 	now := time.Now()
 	m.clock = func() time.Time { return now }
 	m.say(ui.ResultOK, "push done")
-	if !strings.Contains(strings.Split(plain(m), "\n")[1], "push done") {
-		t.Fatalf("notice not under the header:\n%s", plain(m))
+	ls := strings.Split(plain(m), "\n")
+	if !strings.Contains(ls[len(ls)-1], "push done") {
+		t.Fatalf("notice not in the bottom bar:\n%s", plain(m))
 	}
 	now = now.Add(5 * time.Second)
 	if !strings.Contains(plain(m), "push done") {
