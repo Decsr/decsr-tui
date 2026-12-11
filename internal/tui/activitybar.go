@@ -29,12 +29,12 @@ type activityMeta struct {
 }
 
 var activitySpecs = [numActivities]activityMeta{
-	actExplorer: {"Explorer", "EXPLORER", "◫", "E"},
-	actSearch:   {"Search", "SEARCH", "⌕", "S"},
-	actSCM:      {"Source Control", "SOURCE CONTROL", "⎇", "G"},
-	actCompare:  {"Compare", "COMPARE", "⇄", "C"},
-	actAgents:   {"Agents", "AGENTS", "✦", "A"},
-	actPlugins:  {"Plugins", "PLUGINS & TOOLS", "◈", "P"},
+	actExplorer: {"Explorer", "EXPLORER", "▤", "E"},
+	actSearch:   {"Search", "SEARCH", "◉", "S"},
+	actSCM:      {"Source Control", "SOURCE CONTROL", "±", "G"},
+	actCompare:  {"Compare", "COMPARE", "◧", "C"},
+	actAgents:   {"Agents", "AGENTS", "◆", "A"},
+	actPlugins:  {"Plugins", "PLUGINS & TOOLS", "❖", "P"},
 }
 
 func activityIcon(a activityView) string {
@@ -81,7 +81,7 @@ func (m *Model) renderActivityBar(r rect) string {
 	step := activitySlotRows(r.h)
 	lines := make([]string, r.h)
 	railDim := lipgloss.NewStyle().Foreground(ui.Border).Render("│")
-	railFocus := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render("▐")
+	railFocus := lipgloss.NewStyle().Foreground(ui.BrandGreenBright).Bold(true).Render("▐")
 
 	scmBadge := len(m.files.files)
 	agentLive := m.store.running()
@@ -104,7 +104,7 @@ func (m *Model) renderActivityBar(r rect) string {
 				lines[y] = " " + icon + " "
 			}
 		} else if active {
-			lines[y] = railFocus + lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(icon) + " "
+			lines[y] = railFocus + lipgloss.NewStyle().Foreground(ui.BrandGreenBright).Background(ui.Sel).Bold(true).Render(icon+" ")
 		} else {
 			lines[y] = railDim + lipgloss.NewStyle().Foreground(ui.Muted).Render(icon) + " "
 		}
@@ -127,7 +127,7 @@ func (m *Model) renderActivityBar(r rect) string {
 				}
 			case actAgents:
 				if agentLive {
-					badge = lipgloss.NewStyle().Foreground(ui.OK).Render("● ")
+					badge = lipgloss.NewStyle().Foreground(ui.BrandGreenBright).Render("● ")
 				}
 			}
 			lines[y+1] = rail + badge

@@ -104,13 +104,13 @@ func renderNarrowActivities(active activityView, w int) string {
 		case compact && a == active && ui.NoColor():
 			parts[a] = ">" + lbl
 		case compact && a == active:
-			parts[a] = lipgloss.NewStyle().Background(ui.Accent).Foreground(ui.PanelInk).Bold(true).Render(lbl)
+			parts[a] = lipgloss.NewStyle().Background(ui.BrandGreen).Foreground(ui.PanelInk).Bold(true).Render(lbl)
 		case compact:
 			parts[a] = sDim.Render(lbl)
 		case a == active && ui.NoColor():
 			parts[a] = "[" + lbl + "]"
 		case a == active:
-			parts[a] = chip(lbl, ui.Accent)
+			parts[a] = chip(lbl, ui.BrandGreen)
 		default:
 			parts[a] = sDim.Render(" " + lbl + " ")
 		}
@@ -132,7 +132,7 @@ func (m *Model) headerLine() string {
 			if !m.sidebarOpen {
 				lbl += " (HIDDEN)"
 			}
-			left += sBorder.Render("  ▌ ") + lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(lbl)
+			left += sBorder.Render("  ▌ ") + lipgloss.NewStyle().Foreground(ui.BrandGreenBright).Bold(true).Render(lbl)
 		}
 		left += sDim.Render(" · " + repoName(m.repo))
 	}

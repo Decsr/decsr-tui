@@ -334,15 +334,15 @@ func TestLogoGradientRunsAcrossColumns(t *testing.T) {
 		if ansi.StringWidth(r) != LogoWidth {
 			t.Errorf("row width %d, want %d", ansi.StringWidth(r), LogoWidth)
 		}
-		if strings.ContainsAny(plain(r), "\x1b") || strings.Contains(r, "48;") {
+		if strings.ContainsAny(plain(r), "\x1b") || strings.Contains(r, "\x1b[48;") || strings.Contains(r, ";48;") {
 			t.Errorf("logo uses a background colour: %q", r)
 		}
 	}
-	if !strings.Contains(rows[0], "38;2;94;224;255") {
-		t.Error("the logo does not start in the first brand colour")
+	if !strings.Contains(rows[0], "38;2;47;214;81") && !strings.Contains(rows[0], "38;2;46;214;81") {
+		t.Errorf("the logo does not start in green: %q", rows[0])
 	}
-	if !strings.Contains(rows[1], "38;2;255;184;107") && !strings.Contains(rows[0], "38;2;255;184;107") {
-		t.Error("the logo does not end in the last brand colour")
+	if !strings.Contains(rows[0], "38;2;111;242;179") && !strings.Contains(rows[0], "38;2;111;242;180") {
+		t.Errorf("the logo does not end in mint green: %q", rows[0])
 	}
 }
 

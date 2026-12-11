@@ -12,13 +12,19 @@ const Tagline = "git + live agent watcher"
 // LogoWidth is the width of Logo in cells.
 const LogoWidth = 24
 
-// brandStops are the colours of the logo gradient, left to right: the colours
-// of the command groups.
-var brandStops = []lipgloss.AdaptiveColor{GroupSession, GroupRun, GroupAgents, GroupUsage}
+// Green pixel brand stops matching the terminal & Decsr green identity.
+var (
+	BrandGreen       = lipgloss.AdaptiveColor{Dark: "#2fd651", Light: "#2b8a3e"}
+	BrandGreenBright = lipgloss.AdaptiveColor{Dark: "#50fa7b", Light: "#2f9e44"}
+	BrandGreenMint   = lipgloss.AdaptiveColor{Dark: "#6ff2b4", Light: "#1e7e34"}
+)
+
+// brandStops are the colours of the logo gradient, left to right: green pixel stops.
+var brandStops = []lipgloss.AdaptiveColor{BrandGreen, BrandGreenBright, BrandGreenMint}
 
 // BrandColor is the colour of the brand glyph: the first stop of the logo
 // gradient.
-var BrandColor = brandStops[0]
+var BrandColor = BrandGreen
 
 // Dark pins an adaptive colour to its dark variant, for screens that paint
 // their own dark background whatever the theme is. Other colours are returned
@@ -39,9 +45,9 @@ var logoGlyphs = map[rune][5]string{
 	'R': {"###.", "#..#", "###.", "#.#.", "#..#"},
 }
 
-// Logo draws DECSR in three rows of █ ▀ ▄ with a horizontal gradient over the
-// columns: cyan, violet, pink, amber. With pinDark the dark variants are used
-// whatever the theme (Home paints its own dark background).
+// Logo draws DECSR in three rows of █ ▀ ▄ with a horizontal green pixel
+// gradient over the columns. With pinDark the dark variants are used whatever
+// the theme.
 func Logo(pinDark bool) []string {
 	var px [5]string
 	for i, ch := range "DECSR" {

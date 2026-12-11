@@ -5,11 +5,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
+	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/plugins"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
@@ -49,7 +51,15 @@ func TestSearchGitGrepAndJumpToLine(t *testing.T) {
 	gitIn(t, m.repo.Dir, "commit", "-q", "-m", "add notes")
 	press(m, "R", "2")
 	resize(m, 120, 32)
+	if m.search.typing {
+		t.Fatal("switching to Search with 2 must not enter typing mode automatically")
+	}
+	press(m, "3")
+	if m.activity != actSCM || m.search.input.Value() != "" {
+		t.Fatalf("pressing 3 from Search should switch to SCM without typing 3: activity=%v val=%q", m.activity, m.search.input.Value())
+	}
 
+	press(m, "2", "/")
 	typeText(m, "needle_match_here")
 	drain(m, m.key(keyMsgFromString("enter")))
 	m.syncLists()
@@ -151,7 +161,7 @@ func TestSCMAccordionFoldUnfold(t *testing.T) {
 }
 
 func TestGalaxyHeaderStarfieldAndPainting(t *testing.T) {
-	t.Cleanup(func() { ui.Apply(ui.ThemeGalaxy, nil) })
+	t.Cleanup(func() { ui.Apply(ui.ThemeAuto, nil) })
 	ui.Apply(ui.ThemeGalaxy, nil)
 	m := newTestModel(t, nil)
 	resize(m, 120, 32)
@@ -199,5 +209,54 @@ func TestGalaxyHeaderStarfieldAndPainting(t *testing.T) {
 	}
 	if !strings.Contains(bar, "48;2;16;28;54") {
 		t.Fatalf("paintBar missing GalaxyPanelBg SGR sequence: %q", bar)
+	}
+}
+
+func TestTabSwitchRefreshesMainPreview(t *testing.T) {
+	now := time.Now()
+	sess := agent.Session{Runner: "claude", ID: "s1", Title: "Agent fix", Live: true, Updated: now}
+	src := &fakeSource{
+		sessions: []agent.Session{sess},
+		snaps: map[string]agent.Snapshot{
+			"s1": {
+				Session: sess,
+				Activities: []agent.Activity{
+					{ID: "ed1", Kind: agent.KindEdit, State: agent.StateDone, Title: "Edited agent_edit.go", File: "agent_edit.go", OldText: "agent_old\n", NewText: "agent_new\n", Added: 1, Removed: 1, At: now},
+				},
+			},
+		},
+	}
+	m := newTestModel(t, src)
+	commitFile(t, m, "cmp.txt", "before_cmp\n", "base commit")
+	gitIn(t, m.repo.Dir, "checkout", "-q", "-b", "feat/cmp")
+	commitFile(t, m, "cmp.txt", "after_cmp\n", "feat commit")
+	resize(m, 140, 36)
+
+	// 1. Visit Compare (tab 4) -> should show cmp.txt diff.
+	press(m, "R", "4")
+	m.syncLists()
+	drain(m, m.syncMain())
+	if v := plain(m); !strings.Contains(v, "after_cmp") {
+		t.Fatalf("expected Compare preview after opening tab 4:\n%s", v)
+	}
+
+	// 2. Switch to Agents (tab 5), expand/drill into the agent edit -> shows agent_new.
+	press(m, "5")
+	pump(m, agentTickMsg{})
+	m.agents.follow = false
+	m.syncLists()
+	press(m, "enter")
+	drain(m, m.syncMain())
+	if v := plain(m); !strings.Contains(v, "agent_new") {
+		t.Fatalf("expected agent edit preview in tab 5:\n%s", v)
+	}
+
+	// 3. Switch back to Compare (tab 4) without changing selection -> must refresh immediately.
+	press(m, "4")
+	m.syncLists()
+	drain(m, m.syncMain())
+	v := plain(m)
+	if !strings.Contains(v, "after_cmp") || strings.Contains(v, "agent_new") {
+		t.Fatalf("tab 4 kept stale tab 5 preview:\n%s", v)
 	}
 }

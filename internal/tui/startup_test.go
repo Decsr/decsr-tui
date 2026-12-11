@@ -139,7 +139,7 @@ func TestHeaderShowsActivityAndRepo(t *testing.T) {
 	}
 	resize(m, 60, 24)
 	h = ansi.Strip(m.headerLine())
-	for _, want := range []string{"1◫", "2⌕", "3⎇", "4⇄", "5✦", "6◈"} {
+	for _, want := range []string{"1▤", "2◉", "3±", "4◧", "5◆", "6❖"} {
 		if !strings.Contains(h, want) {
 			t.Fatalf("narrow header lacks %q: %q", want, h)
 		}

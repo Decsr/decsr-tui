@@ -905,8 +905,8 @@ func (m *Model) switchActivity(a activityView) tea.Cmd {
 	case actExplorer:
 		return m.ensureExplorer()
 	case actSearch:
-		m.search.typing = true
-		m.search.input.Focus()
+		m.search.typing = false
+		m.search.input.Blur()
 	case actCompare:
 		return m.ensureCompare()
 	case actPlugins:

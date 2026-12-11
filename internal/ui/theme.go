@@ -48,11 +48,11 @@ var (
 	GroupProject = lipgloss.AdaptiveColor{Dark: "#4fd6b0", Light: "#0f766e"}
 
 	// PanelInk is the dark text on a filled tab pill.
-	PanelInk = lipgloss.AdaptiveColor{Dark: "#0b1426", Light: "#ffffff"}
+	PanelInk = lipgloss.AdaptiveColor{Dark: "#0e1419", Light: "#ffffff"}
 
-	// Diff tints: the background of added and removed lines.
-	DiffAdd = lipgloss.AdaptiveColor{Dark: lerpHex("#0b1426", "#6ff2b4", 0.16), Light: lerpHex("#ffffff", "#2f9e44", 0.16)}
-	DiffDel = lipgloss.AdaptiveColor{Dark: lerpHex("#0b1426", "#ff5c7a", 0.18), Light: lerpHex("#ffffff", "#d6336c", 0.18)}
+	// Diff tints: the background of added and removed lines (blended with Alacritty #0e1419).
+	DiffAdd = lipgloss.AdaptiveColor{Dark: lerpHex("#0e1419", "#6ff2b4", 0.16), Light: lerpHex("#ffffff", "#2f9e44", 0.16)}
+	DiffDel = lipgloss.AdaptiveColor{Dark: lerpHex("#0e1419", "#ff5c7a", 0.18), Light: lerpHex("#ffffff", "#d6336c", 0.18)}
 )
 
 // lerpHex blends two "#rrggbb" colours (t in 0..1).
@@ -86,17 +86,18 @@ func ValidTheme(mode string) bool {
 }
 
 var (
-	light   atomic.Bool
-	plainBg atomic.Bool
+	light    atomic.Bool
+	galaxyBg atomic.Bool
 )
 
 // IsDark reports the theme chosen by Apply; dark until Apply runs.
 func IsDark() bool { return !light.Load() }
 
 // IsGalaxy reports whether the full Galaxy navy background (#0b1426) is active.
-// It is active for "galaxy" and dark/unknown "auto" terminals; "dark" and "light"
-// keep the terminal's own background transparent.
-func IsGalaxy() bool { return IsDark() && !plainBg.Load() }
+// Only explicit "galaxy" mode paints it; "auto", "dark", and "light" keep the
+// terminal's own background transparent so decsr-tui matches the active terminal
+// palette (such as Alacritty's Dracula At Dusk).
+func IsGalaxy() bool { return IsDark() && galaxyBg.Load() }
 
 func setDark(dark bool) {
 	light.Store(!dark)
@@ -106,8 +107,8 @@ func setDark(dark bool) {
 // Apply selects the theme once at startup, before the Bubble Tea program
 // starts and before the first render. "galaxy" forces dark with GalaxyBg fill,
 // "dark" and "light" keep the terminal background transparent. "auto", "" and
-// any invalid value ask detect (nil uses TerminalDark) and fall back to galaxy
-// when it reports not-ok or dark.
+// any invalid value ask detect (nil uses TerminalDark) and inherit the terminal
+// background (defaulting to transparent dark when detect reports not-ok).
 //
 // detect runs synchronously on the caller's goroutine and Apply starts no
 // goroutine, so nothing can still be reading the terminal after Apply returns.
@@ -116,15 +117,15 @@ func Apply(mode string, detect func() (dark bool, ok bool)) {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case ThemeGalaxy:
 		setDark(true)
-		plainBg.Store(false)
+		galaxyBg.Store(true)
 		return
 	case ThemeDark:
 		setDark(true)
-		plainBg.Store(true)
+		galaxyBg.Store(false)
 		return
 	case ThemeLight:
 		setDark(false)
-		plainBg.Store(true)
+		galaxyBg.Store(false)
 		return
 	}
 	if detect == nil {
@@ -132,11 +133,11 @@ func Apply(mode string, detect func() (dark bool, ok bool)) {
 	}
 	if dark, ok := detect(); ok {
 		setDark(dark)
-		plainBg.Store(!dark)
+		galaxyBg.Store(false)
 		return
 	}
 	setDark(true)
-	plainBg.Store(false)
+	galaxyBg.Store(false)
 }
 
 // TerminalDark is the default detector. It asks the terminal for its

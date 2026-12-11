@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Decsr/decsr-tui/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Decsr/decsr-tui?label=release&style=flat-square&labelColor=0b1426&color=4a86ff"></a>
-  <a href="https://github.com/Decsr/decsr-tui/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Decsr/decsr-tui/ci.yml?branch=main&label=CI&style=flat-square&labelColor=0b1426"></a>
-  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=4a86ff"></a>
-  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=4a86ff"></a>
-  <img alt="Platforms: Ubuntu and Windows" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Windows-4a86ff?style=flat-square&labelColor=0b1426">
+  <a href="https://github.com/Decsr/decsr-tui/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Decsr/decsr-tui?label=release&style=flat-square&labelColor=0e1419&color=2fd651"></a>
+  <a href="https://github.com/Decsr/decsr-tui/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Decsr/decsr-tui/ci.yml?branch=main&label=CI&style=flat-square&labelColor=0e1419"></a>
+  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/Decsr/decsr-tui?style=flat-square&labelColor=0e1419&color=2fd651"></a>
+  <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/Decsr/decsr-tui?style=flat-square&labelColor=0e1419&color=2fd651"></a>
+  <img alt="Platforms: Ubuntu and Windows" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Windows-2fd651?style=flat-square&labelColor=0e1419">
 </p>
 
 <p align="center">
@@ -122,12 +122,12 @@ decsr-tui
 
 | Key | Icon | View | Right Sidebar | Left Preview Pane |
 | :---: | :---: | --- | --- | --- |
-| `1` | `◫` (`E`) | **Explorer** | Full workfolder file/dir tree + git status badges (`.` toggles dotfiles) | Syntax-highlighted file viewer (`chroma`) with line numbers (`e` opens `$EDITOR`) |
-| `2` | `⌕` (`S`) | **Search** | Live `git grep` input + grouped `path:line` matches | File preview jumped and marked (`▶`) at the selected match line |
-| `3` | `⎇` (`G`) | **Source Control** | Collapsible VS Code accordions (`STAGED`, `CHANGES`, `COMMITS`, `BRANCHES`, `STASH`) | Unified diff, interactive hunk/line staging, commit diff, rebase todo, or Workspace Summary when clean |
-| `4` | `⇄` (`C`) | **Compare** | Base (`b`) ↔ Target (`t`) ref picker (`s` to swap) + changed files | Syntax-highlighted diff for the selected file between refs |
-| `5` | `✦` (`A`) | **Agents** | Live session & subagent tree across all worktrees (`space` fold, `f` follow) | Streaming agent steps, tool output, token/context meter, and file diffs |
-| `6` | `◈` (`P`) | **Plugins** | Collapsible `SKILLS`, `PLUGINS`, `MCP SERVERS`, `WATCHERS`, `CUSTOM COMMANDS` | Rendered `SKILL.md` / plugin README, redacted MCP config card, or runnable command (`Enter`) |
+| `1` | `▤` (`E`) | **Explorer** | Full workfolder file/dir tree + git status badges (`.` toggles dotfiles) | Syntax-highlighted file viewer (`chroma`) with line numbers (`e` opens `$EDITOR`) |
+| `2` | `◉` (`S`) | **Search** | Live `git grep` input + grouped `path:line` matches | File preview jumped and marked (`▶`) at the selected match line |
+| `3` | `±` (`G`) | **Source Control** | Collapsible VS Code accordions (`STAGED`, `CHANGES`, `COMMITS`, `BRANCHES`, `STASH`) | Unified diff, interactive hunk/line staging, commit diff, rebase todo, or Workspace Summary when clean |
+| `4` | `◧` (`C`) | **Compare** | Base (`b`) ↔ Target (`t`) ref picker (`s` to swap) + changed files | Syntax-highlighted diff for the selected file between refs |
+| `5` | `◆` (`A`) | **Agents** | Live session & subagent tree across all worktrees (`space` fold, `f` follow) | Streaming agent steps, tool output, token/context meter, and file diffs |
+| `6` | `❖` (`P`) | **Plugins** | Collapsible `SKILLS`, `PLUGINS`, `MCP SERVERS`, `WATCHERS`, `CUSTOM COMMANDS` | Rendered `SKILL.md` / plugin README, redacted MCP config card, or runnable command (`Enter`) |
 
 Layouts adapt cleanly: wide terminals (`≥ 80` cols) place the 3-column Activity Bar on the far right; narrow panes (`60`–`79` cols) tuck the icons into the top bar and stack Sidebar above Preview; `< 60` cols switch to a single focused pane. See [`doc/tui.md#layout`](doc/tui.md#layout).
 

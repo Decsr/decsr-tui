@@ -63,6 +63,7 @@ func (v *mainView) apply(ident, ver string, secs []section) {
 		v.scroll = 0
 	}
 	v.ident, v.ver = ident, ver
+	v.pendIdent, v.pendVer = "", ""
 	v.setSections(secs)
 }
 
@@ -230,10 +231,12 @@ func (m *Model) syncMain() tea.Cmd {
 	m.main.title = wt.title
 	m.main.kind = wt.kind
 	if wt.ident == "" {
+		m.main.seq++
 		m.main.apply("", "", nil)
 		return nil
 	}
 	if wt.load == nil { // no git call: sections, or a view drawn from the model
+		m.main.seq++
 		m.main.apply(wt.ident, wt.ver, wt.secs)
 		return nil
 	}
@@ -242,6 +245,11 @@ func (m *Model) syncMain() tea.Cmd {
 	}
 	if wt.ident == m.main.pendIdent && wt.ver == m.main.pendVer {
 		return nil
+	}
+	if wt.ident != m.main.ident {
+		m.main.ident, m.main.ver = "", ""
+		m.main.scroll = 0
+		m.main.setSections(nil)
 	}
 	m.main.pendIdent, m.main.pendVer = wt.ident, wt.ver
 	m.main.seq++

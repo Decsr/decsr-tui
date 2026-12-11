@@ -36,7 +36,7 @@ func newSearchPanel() searchPanel {
 	in.Prompt = ""
 	in.Placeholder = "Search files (git grep)..."
 	in.Cursor.SetMode(cursor.CursorStatic)
-	return searchPanel{input: in, typing: true}
+	return searchPanel{input: in, typing: false}
 }
 
 func (m *Model) runSearchCmd(query string) tea.Cmd {
@@ -138,6 +138,9 @@ func (m *Model) searchMsgKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 	case "enter":
 		if _, ok := m.selSearchHit(); ok {
 			m.mainFocus = true
+		} else {
+			p.typing = true
+			p.input.Focus()
 		}
 		return nil, true
 	case "e":
@@ -152,7 +155,7 @@ func (m *Model) searchMsgKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 func (m *Model) wantSearch() want {
 	h, ok := m.selSearchHit()
 	if !ok {
-		msg := "Type a search term in Search sidebar and press Enter."
+		msg := "Press / to search files (git grep), then Enter."
 		if m.search.errText != "" {
 			msg = m.search.errText
 		}

@@ -311,7 +311,7 @@ func (m *Model) emptyLines(id panelID) []string {
 			return []string{
 				"  " + sText.Render("Find in workspace files"),
 				"",
-				"  " + sDim.Render("Type query & Enter to run git grep"),
+				"  " + sDim.Render("Press / to search (git grep)"),
 			}
 		}
 		return []string{

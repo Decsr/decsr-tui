@@ -34,7 +34,7 @@ func TestTokensDarkValues(t *testing.T) {
 		Text.Dark: "#d5e0f7", Muted.Dark: "#8a9bc2", Border.Dark: "#22335a",
 		Accent.Dark: "#4a86ff", OK.Dark: "#6ff2b4", Warn.Dark: "#ffd166",
 		Fail.Dark: "#ff5c7a", Sel.Dark: "#1c2b4d", Claude.Dark: "#D97757", DeepSeek.Dark: "#4D6BFE",
-		DiffAdd.Dark: "#1b383d", DiffDel.Dark: "#372135",
+		DiffAdd.Dark: "#1e3832", DiffDel.Dark: "#39212a",
 		string(GalaxyBg): "#0b1426", string(GalaxyPanelBg): "#101c36",
 	}
 	for got, w := range want {
@@ -45,7 +45,7 @@ func TestTokensDarkValues(t *testing.T) {
 }
 
 func TestApplyGalaxyMode(t *testing.T) {
-	t.Cleanup(func() { Apply(ThemeGalaxy, nil) })
+	t.Cleanup(func() { Apply(ThemeAuto, nil) })
 	Apply(ThemeGalaxy, nil)
 	if !IsDark() || !IsGalaxy() {
 		t.Fatalf("galaxy: IsDark=%v IsGalaxy=%v, want true true", IsDark(), IsGalaxy())
@@ -59,8 +59,8 @@ func TestApplyGalaxyMode(t *testing.T) {
 		t.Fatalf("light: IsDark=%v IsGalaxy=%v, want false false", IsDark(), IsGalaxy())
 	}
 	Apply(ThemeAuto, func() (bool, bool) { return false, false })
-	if !IsDark() || !IsGalaxy() {
-		t.Fatalf("auto fallback: IsDark=%v IsGalaxy=%v, want true true", IsDark(), IsGalaxy())
+	if !IsDark() || IsGalaxy() {
+		t.Fatalf("auto fallback: IsDark=%v IsGalaxy=%v, want true false", IsDark(), IsGalaxy())
 	}
 }
 
