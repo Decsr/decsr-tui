@@ -12,19 +12,19 @@ const Tagline = "git + live agent watcher"
 // LogoWidth is the width of Logo in cells.
 const LogoWidth = 24
 
-// Green pixel brand stops matching the terminal & Decsr green identity.
+// Galaxy brand stops matching the Decsr Code banner.
 var (
-	BrandGreen       = lipgloss.AdaptiveColor{Dark: "#2fd651", Light: "#2b8a3e"}
-	BrandGreenBright = lipgloss.AdaptiveColor{Dark: "#50fa7b", Light: "#2f9e44"}
-	BrandGreenMint   = lipgloss.AdaptiveColor{Dark: "#6ff2b4", Light: "#1e7e34"}
+	BrandBlue = lipgloss.AdaptiveColor{Dark: "#4a86ff", Light: "#2f5bd3"}
+	BrandSky  = lipgloss.AdaptiveColor{Dark: "#7cb8ff", Light: "#1c7ed6"}
+	BrandCyan = lipgloss.AdaptiveColor{Dark: "#5ce1e6", Light: "#0c8599"}
 )
 
-// brandStops are the colours of the logo gradient, left to right: green pixel stops.
-var brandStops = []lipgloss.AdaptiveColor{BrandGreen, BrandGreenBright, BrandGreenMint}
+// brandStops are the colours of the logo gradient, left to right: blue to cyan.
+var brandStops = []lipgloss.AdaptiveColor{BrandBlue, BrandSky, BrandCyan}
 
 // BrandColor is the colour of the brand glyph: the first stop of the logo
 // gradient.
-var BrandColor = BrandGreen
+var BrandColor = BrandBlue
 
 // Dark pins an adaptive colour to its dark variant, for screens that paint
 // their own dark background whatever the theme is. Other colours are returned
@@ -45,7 +45,7 @@ var logoGlyphs = map[rune][5]string{
 	'R': {"###.", "#..#", "###.", "#.#.", "#..#"},
 }
 
-// Logo draws DECSR in three rows of █ ▀ ▄ with a horizontal green pixel
+// Logo draws DECSR in three rows of █ ▀ ▄ with a horizontal Galaxy
 // gradient over the columns. With pinDark the dark variants are used whatever
 // the theme.
 func Logo(pinDark bool) []string {
