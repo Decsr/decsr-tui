@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# claude-deck: dock decsr-tui as a slim right-side Flight Deck pane beside the
+# Claude Code pane that runs it, bound 1:1 to that Claude session.
+# Install: see integrations/claude/README.md.
+#
+#   claude-deck [--sid <id>] open|close|toggle   (the /decsr-tui command form)
+#   claude-deck open [session-id]   open the dock (or report that it is open)
+#   claude-deck close               close the dock
+#   claude-deck toggle [session-id] open or close
+#   claude-deck hook                Claude hook: keep the session file in step
+#                                   (SessionStart/UserPromptSubmit), close the
+#                                   dock at SessionEnd. Reads hook JSON on stdin.
+#
+# The session file and the dock pane id are keyed by $TMUX_PANE, which Claude,
+# its hooks, and its slash-command shells all inherit.
+set -uo pipefail
+
+DECSR_BIN="$(type -P decsr-tui || echo "$HOME/.local/bin/decsr-tui")"
+DOCK_WIDTH="${CLAUDE_DECK_WIDTH:-30%}"
+
+pane="${TMUX_PANE:-}"
+key="${pane#%}"
+session_file="/tmp/claude-deck-${key}.session"
+pane_file="/tmp/claude-deck-${key}.pane"
+
+write_session() { # $1 = session id
+  [ -n "$1" ] || return 0
+  local prev=""
+  prev="$(cat "$session_file" 2>/dev/null || true)"
+  [ "$prev" = "$1" ] && return 0
+  local tmp="${session_file}.tmp.$$"
+  (umask 077 && printf '%s\n' "$1" > "$tmp") && mv -f "$tmp" "$session_file"
+}
+
+dock_alive() {
+  local id=""
+  id="$(cat "$pane_file" 2>/dev/null || true)"
+  [ -n "$id" ] && tmux list-panes -a -F '#{pane_id}' 2>/dev/null | grep -qx -- "$id"
+}
+
+close_dock() {
+  local id=""
+  id="$(cat "$pane_file" 2>/dev/null || true)"
+  [ -n "$id" ] && tmux kill-pane -t "$id" 2>/dev/null || true
+  rm -f "$pane_file"
+}
+
+open_dock() { # $1 = session id (optional)
+  if [ -z "$pane" ] || [ -z "${TMUX:-}" ]; then
+    echo "decsr-tui: not inside tmux. Start Claude in tmux (tmux new -A -s claude), then run /decsr-tui again."
+    return 1
+  fi
+  if [ ! -x "$DECSR_BIN" ]; then
+    echo "decsr-tui: binary not found ($DECSR_BIN)."
+    return 1
+  fi
+  local dir="${CLAUDE_PROJECT_DIR:-$PWD}" repo_root=""
+  repo_root="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+  if [ -z "$repo_root" ]; then
+    echo "decsr-tui: $dir is not in a git repository."
+    return 1
+  fi
+  write_session "${1:-}"
+  [ -e "$session_file" ] || (umask 077 && : > "$session_file")
+  if dock_alive; then
+    echo "decsr-tui: already open in pane $(cat "$pane_file") ($repo_root). Run /decsr-tui close to close it."
+    return 0
+  fi
+  local id=""
+  id="$(tmux split-window -h -d -l "$DOCK_WIDTH" -t "$pane" -P -F '#{pane_id}' -c "$repo_root" \
+        "$DECSR_BIN" --dock --session-file "$session_file" "$repo_root" 2>&1)" || {
+    echo "decsr-tui: tmux split failed: $id"
+    return 1
+  }
+  printf '%s\n' "$id" > "$pane_file"
+  echo "decsr-tui: opened in pane $id ($repo_root), following session $(cat "$session_file" 2>/dev/null)."
+}
+
+sid_arg=""
+if [ "${1:-}" = "--sid" ]; then
+  sid_arg="${2:-}"
+  shift 2 2>/dev/null || shift $#
+fi
+
+case "${1:-open}" in
+  open)   open_dock "${2:-$sid_arg}" ;;
+  close)
+    if dock_alive; then close_dock; echo "decsr-tui: closed."; else rm -f "$pane_file"; echo "decsr-tui: not open."; fi ;;
+  toggle)
+    if dock_alive; then close_dock; echo "decsr-tui: closed."; else open_dock "${2:-$sid_arg}"; fi ;;
+  hook)
+    [ -n "$pane" ] || exit 0
+    input="$(cat 2>/dev/null || true)"
+    event="$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null || true)"
+    sid="$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null || true)"
+    if [ "$event" = "SessionEnd" ]; then
+      reason="$(printf '%s' "$input" | jq -r '.reason // empty' 2>/dev/null || true)"
+      # /clear ends one session and starts the next in the same process: keep the dock.
+      if [ "$reason" != "clear" ]; then
+        close_dock
+        rm -f "$session_file" "${session_file}.tmp."* 2>/dev/null || true
+      fi
+    else
+      write_session "$sid"
+    fi
+    exit 0 ;;
+  *) echo "usage: claude-deck [open [session-id]|close|toggle [session-id]|hook]"; exit 2 ;;
+esac

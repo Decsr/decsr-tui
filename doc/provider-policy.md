@@ -64,6 +64,11 @@ explicit key press of the user.
   tokens, and calls no account or usage endpoint.
 - **Limits and automation: pass.** Nothing schedules, retries, or waits for an
   agent run. Only local file/git polls run while the TUI is open.
+- **Claude Code dock (`integrations/claude`): pass.** `/decsr-tui` opens
+  `decsr-tui --dock` in a tmux pane only when the user runs the command. The
+  `claude-deck` hook receives the hook input that Claude Code sends to it and
+  writes only its `session_id` to `/tmp/claude-deck-<pane>.session` (mode 600);
+  it starts no agent, reads no other agent file, and sends nothing.
 - **Custom commands (`customCommands` in the config): pass.** User-written shell
   commands run only by explicit key press or `Enter` in the Plugins view.
 - **Tests: pass.** `go test` uses fake sources and temporary git repos; no test

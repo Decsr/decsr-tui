@@ -190,6 +190,8 @@ decsr-tui --session 3f2a
 decsr-tui --dock --session-file /tmp/active-session-id
 ```
 
+**Claude Code:** the `/decsr-tui` slash command opens the dock in a tmux pane beside Claude, bound to that Claude session (it follows `/clear` and `/resume`, and closes when Claude exits). Setup: [`integrations/claude`](integrations/claude/README.md).
+
 <details>
 <summary><b>All command-line options</b></summary>
 
