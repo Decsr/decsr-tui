@@ -155,8 +155,7 @@ func (s *source) Open(sess agent.Session) agent.Tracker {
 
 type sub struct {
 	agent.Subagent
-	st    *stream
-	mtime time.Time
+	st *stream
 }
 
 type tracker struct {
@@ -271,7 +270,7 @@ func (t *tracker) Snapshot() agent.Snapshot {
 			acts[i].SubagentID = id
 			// The Agent tool returns at once for background subagents, so its
 			// tool_result alone does not mean the work is done.
-			if id != "" && !t.subs[id].Finished && acts[i].State == agent.StateDone {
+			if id != "" && !t.subs[id].Finished && t.subs[id].Live && acts[i].State == agent.StateDone {
 				acts[i].State = agent.StateRunning
 			}
 		}

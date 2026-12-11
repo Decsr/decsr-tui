@@ -22,48 +22,6 @@ func (m *Model) branchName() string {
 	return oneLine(sanitizeText(m.head.Branch))
 }
 
-// statusRow is the body of the Status panel in at most w cells:
-// "decsr-tui → main ↑1 ↓2 · REBASING". The repository name and the branch are
-// always kept (the branch cut with …, the name too when the branch is down to
-// 6 cells), then the state, then ahead and behind, each whole.
-func (m *Model) statusRow(w int) string {
-	name, branch := repoName(m.repo), m.branchName()
-	state := ""
-	if m.state != 0 {
-		state = " · " + strings.ToUpper(m.state.String())
-		if w-lenW(state) < 12 { // no room for a core worth reading
-			state = ""
-		}
-	}
-	room := w - lenW(state)
-	if lenW(name)+3+lenW(branch) > room {
-		branch = ansiTrunc(branch, max(room-lenW(name)-3, 6))
-		if lenW(name)+3+lenW(branch) > room {
-			name = ansiTrunc(name, max(room-3-lenW(branch), 1))
-		}
-	}
-	used := lenW(name) + 3 + lenW(branch) + lenW(state)
-	row := sBold.Render(name) + sDim.Render(" → ") + sText.Render(branch)
-	var ab []string
-	if m.head.Ahead > 0 {
-		ab = append(ab, fmt.Sprintf(" ↑%d", m.head.Ahead))
-	}
-	if m.head.Behind > 0 {
-		ab = append(ab, fmt.Sprintf(" ↓%d", m.head.Behind))
-	}
-	for _, seg := range ab {
-		if used+lenW(seg) > w {
-			break
-		}
-		row += sYellow.Render(seg)
-		used += lenW(seg)
-	}
-	if state != "" {
-		row += sRed.Render(state)
-	}
-	return row
-}
-
 // statusBody is the dashboard of the Status panel in at most h rows of at most
 // w cells: the logo, the repository, the sessions and the key tips, one blank
 // row between the blocks. When it is too tall the tips go first, then the

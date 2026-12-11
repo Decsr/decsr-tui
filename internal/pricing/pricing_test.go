@@ -64,3 +64,23 @@ func TestCostCachedUsesCachePrice(t *testing.T) {
 		t.Fatalf("cache at input price: %v", usd)
 	}
 }
+
+func TestLookupMatchesProviderSlashModel(t *testing.T) {
+	c := cfgWith(map[string]config.ModelPrice{
+		"claude-*": {InputPerMTok: 3, OutputPerMTok: 15},
+	})
+	p, ok := Lookup(c, "anthropic/claude-sonnet-4-5")
+	if !ok || !near(p.InputPerMTok, 3) || !near(p.OutputPerMTok, 15) {
+		t.Fatalf("expected claude-* to match anthropic/claude-sonnet-4-5, got %+v ok=%v", p, ok)
+	}
+}
+
+func TestCostWithCacheWrite(t *testing.T) {
+	c := cfgWith(map[string]config.ModelPrice{
+		"claude-*": {InputPerMTok: 3, OutputPerMTok: 15, CacheReadPerMTok: 0.3, CacheWritePerMTok: 3.75},
+	})
+	usd, ok := CostWithCacheWrite(c, "claude", "claude-sonnet-4", 1_000_000, 1_000_000, 1_000_000, 1_000_000)
+	if !ok || !near(usd, 3+0.3+3.75+15) {
+		t.Fatalf("got %v %v", usd, ok)
+	}
+}

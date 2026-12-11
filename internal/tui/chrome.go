@@ -50,20 +50,6 @@ func (m *Model) activeNotice() (notice, bool) {
 	return n, true
 }
 
-// noticeLine renders the current transient notice at full width, or "" when expired.
-func (m *Model) noticeLine() string {
-	n, ok := m.activeNotice()
-	if !ok {
-		return ""
-	}
-	text := truncateOneLine(n.text, max(m.w-6, 4))
-	if m.now().Sub(n.at) >= noticeFade {
-		g, _ := ui.ResultGlyph(n.kind)
-		return "  " + sDim.Render(g+" "+text)
-	}
-	return "  " + ui.ResultLine(n.kind, text)
-}
-
 // ---- top bar ----
 
 type tabBound struct{ start, end int }
@@ -349,6 +335,7 @@ func (m *Model) hintList() []ui.Hint {
 			hs = append(hs, ui.Hint{Key: "ctrl+b", Label: "sidebar"})
 		}
 		hs = append(hs,
+			ui.Hint{Key: "B", Label: "branch"},
 			ui.Hint{Key: "tab", Label: "pane"},
 			ui.Hint{Key: "ctrl+p", Label: "cmd"},
 			ui.Hint{Key: "q", Label: "quit"},
@@ -435,67 +422,4 @@ func (m *Model) helpPopup() {
 		title += " (" + panelNames[f] + ")"
 	}
 	m.popup = &popup{kind: pkHelp, title: "Keybindings · " + title, body: strings.TrimRight(b.String(), "\n")}
-}
-
-func (m *Model) statusLine() string {
-	if m.effectiveFocus() == pAgent {
-		if _, ok := m.agentSel(); ok {
-			return m.agentsStatusLine()
-		}
-	}
-	state := "idle"
-	switch {
-	case m.net != nil:
-		state = m.net.name + "…"
-	case m.state != 0:
-		state = strings.ToLower(m.state.String())
-	}
-	info := ""
-	if last := m.log.last(1); len(last) > 0 {
-		info = oneLine(last[0])
-	}
-	info = cutWords(info, m.w-(4+lenW(state))-6)
-	return ansi.Truncate(NewStatusBar(m.w).WithState(state).WithStageInfo(info).View(), m.w, "")
-}
-
-func (m *Model) agentsStatusLine() string {
-	nodes := m.stripNodes()
-	if len(nodes) == 0 {
-		return ""
-	}
-	var tok int
-	for _, n := range nodes {
-		tok += promptTokens(n.usage) + int(n.usage.Output)
-	}
-	root := nodes[0]
-	runner := lipgloss.NewStyle().Foreground(runnerColor(root.runner)).Render(runnerGlyph(root.runner, iconsUnicode) + " " + root.runner)
-	run := 0
-	for _, n := range nodes {
-		if n.running() {
-			run++
-		}
-	}
-	segs := []string{runner + sDim.Render(" "+tokCompact(tok)+" tok")}
-	segs = append(segs, sDim.Render(plural(len(nodes), "node", "nodes")))
-	if run > 0 {
-		segs = append(segs, lipgloss.NewStyle().Foreground(ui.Accent).Render(m.spinFrame()+" "+plural(run, "running", "running")))
-	}
-	usd, priced, unknown := sessionCost(m.cfg, nodes)
-	switch {
-	case priced && unknown:
-		segs = append(segs, sDim.Render("~≥ "+usdLabel(usd)+" est."))
-	case priced:
-		segs = append(segs, sDim.Render("~"+usdLabel(usd)+" est."))
-	case tok > 0:
-		segs = append(segs, sDim.Render("tokens only"))
-	}
-	line := "  " + segs[0]
-	for _, s := range segs[1:] {
-		next := line + sDim.Render("  ·  ") + s
-		if lenW(next) > m.w {
-			break
-		}
-		line = next
-	}
-	return ansi.Truncate(line, m.w, "")
 }

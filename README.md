@@ -7,7 +7,7 @@
   <a href="https://github.com/Decsr/decsr-tui/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Decsr/decsr-tui/ci.yml?branch=main&label=CI&style=flat-square&labelColor=0b1426"></a>
   <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=4a86ff"></a>
   <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/github/license/Decsr/decsr-tui?style=flat-square&labelColor=0b1426&color=4a86ff"></a>
-  <img alt="Platforms: Ubuntu and Windows" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20Windows-4a86ff?style=flat-square&labelColor=0b1426">
+  <img alt="Platforms: Ubuntu, macOS, and Windows" src="https://img.shields.io/badge/platform-Ubuntu%20%7C%20macOS%20%7C%20Windows-4a86ff?style=flat-square&labelColor=0b1426">
 </p>
 
 <p align="center">
@@ -55,10 +55,12 @@
 
 Requires `git` on your `PATH`. The one-line installers download the published release binary and verify its SHA-256 checksum against `checksums.txt`.
 
-### Ubuntu / Linux
+### Ubuntu / Linux & macOS
 
 ```bash
+# Ubuntu / Debian:
 sudo apt update && sudo apt install -y git curl
+# Install (Linux & macOS):
 curl -fsSL https://raw.githubusercontent.com/Decsr/decsr-tui/main/scripts/install.sh | sh
 ```
 
@@ -79,7 +81,7 @@ decsr-tui --version
 <details>
 <summary><b>Installer options (custom directory or version)</b></summary>
 
-- **Ubuntu:** Installs to `~/.local/bin`. Set `DECSR_INSTALL_DIR` or `DECSR_VERSION` (e.g. `v0.5.0`) to override. Add `~/.local/bin` to `PATH` if needed:
+- **Linux / macOS:** Installs to `~/.local/bin`. Set `DECSR_INSTALL_DIR` or `DECSR_VERSION` (e.g. `v0.5.0`) to override. Add `~/.local/bin` to `PATH` if needed:
   ```bash
   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
   ```
@@ -217,6 +219,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 | Global | `ctrl+b` | Toggle Right Sidebar open/closed |
 | Global | `tab` / `←` / `→` | Switch focus Left Preview ↔ Right Sidebar (or collapse/expand folders & accordions) |
 | Global | `ctrl+p` / `:` | Open fuzzy Command Palette |
+| Global | `ctrl+p` / `:` / `B` | Open fuzzy Command Palette / global Checkout Branch picker |
 | Global | `/` | Live inline filter (or edit Search query in `2 Search`) |
 | Global | `+` / `_` / `@` | Cycle zoom mode (`Normal` / `Half` / `Full`); toggle Command Log drawer |
 | Global | `z` / `Z` / `?` / `q` | Reflog undo / redo / keybindings help / quit |
@@ -237,7 +240,7 @@ Full keybinding reference: [`doc/tui.md`](doc/tui.md).
   <img src="assets/readme/architecture.svg" width="100%" alt="Read-only architecture diagram showing local agent session files, git repo, and skills/MCP metadata flowing into decsr-tui with zero network access">
 </p>
 
-| Agent | Glyph | Session source (Ubuntu / Windows) | Status |
+| Agent | Glyph | Session source (Linux / macOS / Windows) | Status |
 | --- | :---: | --- | --- |
 | **claude** | `✳` | `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects` / `%USERPROFILE%\.claude\projects` | Verified on real sessions |
 | **opencode** | `⬡` | `$XDG_DATA_HOME/opencode` or `~/.local/share/opencode` (`opencode.db` RO + `storage/`) | Verified on real run (1.19.x) |
@@ -261,7 +264,7 @@ See [`doc/provider-policy.md`](doc/provider-policy.md) for the full compliance c
 
 ## Configuration
 
-Optional YAML config at `~/.config/decsr-tui/config.yml` (Ubuntu) or `%AppData%\decsr-tui\config.yml` (Windows):
+Optional YAML config at `~/.config/decsr-tui/config.yml` (Linux), `~/Library/Application Support/decsr-tui/config.yml` (macOS), or `%AppData%\decsr-tui\config.yml` (Windows):
 
 ```yaml
 theme: auto                               # auto | galaxy | dark | light
@@ -293,7 +296,8 @@ customCommands:
 
 - **Empty Agents panel:** Sessions match your repository working directory (including linked worktrees). Ensure `decsr-tui` opened the matching repo directory and your runner is enabled under `agents:`.
 - **Colours or glyphs:** Use a truecolor terminal (on Windows, prefer **Windows Terminal**). Set `--theme galaxy` / `--theme dark` / `--theme light` or `NO_COLOR=1` (switches Activity Bar icons to clean ASCII `E S G C A P`).
-- **`command not found`:** Add `~/.local/bin` (Ubuntu) or `%LOCALAPPDATA%\Programs\decsr-tui` (Windows) to your `PATH`.
+- **`command not found`:** Add `~/.local/bin` (Linux/macOS) or `%LOCALAPPDATA%\Programs\decsr-tui` (Windows) to your `PATH`.
+- **Uninstall:** Remove `~/.local/bin/decsr-tui` (Linux/macOS) or `%LOCALAPPDATA%\Programs\decsr-tui\decsr-tui.exe` (Windows), or `rm -f "$(go env GOPATH)/bin/decsr-tui"` if installed with `go install`. Optional config lives at `~/.config/decsr-tui` / `~/Library/Application Support/decsr-tui` / `%AppData%\decsr-tui`.
 
 </details>
 
@@ -302,7 +306,7 @@ Run checks locally before opening a PR (all tests use fakes and `t.TempDir()` �
 ```sh
 gofmt -l .
 go vet ./...
-go test -count=1 ./...
+go test -race -count=1 ./...
 go build -o decsr-tui ./cmd/decsr-tui
 ```
 

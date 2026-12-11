@@ -27,13 +27,18 @@ jobs:
       - name: Build
         run: go build ./...
 
+      - name: Static build (CGO_ENABLED=0)
+        env:
+          CGO_ENABLED: "0"
+        run: go build ./...
+
       - name: Vet
         run: go vet ./...
 
       - name: Format
         shell: bash
         run: |
-          unformatted="$(gofmt -l ./cmd ./internal)"
+          unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then
             echo "These files need gofmt:"
             echo "$unformatted"
@@ -49,3 +54,25 @@ jobs:
 
       - name: Test
         run: go test -race -count=1 -timeout 30m ./...
+
+  lint:
+    name: Lint & GoReleaser check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: latest
+
+      - name: GoReleaser check
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: ~> v2
+          args: check

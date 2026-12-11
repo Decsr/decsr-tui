@@ -15,9 +15,6 @@ const (
 	panelFilter = 5 // a panel this tall shows its filter line when not actively typing
 )
 
-// panelKinds is kept for layout tests and metadata.
-var panelKinds = [numPanels]panelKind{pStatus: kindFixed, pStash: kindSmall}
-
 // bodyH is the height between the top bar and the bottom bar.
 func (m *Model) bodyH() int { return max(m.h-chromeRows, 1) }
 
@@ -25,7 +22,6 @@ func (m *Model) layout() layoutOut {
 	return computeLayout(layoutIn{
 		w:           m.w,
 		h:           m.h,
-		kinds:       panelKinds[:],
 		focus:       m.sidebarPanel(),
 		mainFocus:   m.mainFocus || m.modal(),
 		sidebarOpen: m.sidebarOpen,

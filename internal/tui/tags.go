@@ -55,7 +55,7 @@ func (m *Model) tagsKey(k string) (tea.Cmd, bool) {
 				return nil
 			}
 			m.popup = newInput("Tag message (empty: lightweight tag)", "", func(msg string) tea.Cmd {
-				return m.do(func() error { return m.repo.CreateTag(name, ref, msg) })
+				return m.doRepo(func(r *git.Repo) error { return r.CreateTag(name, ref, msg) })
 			})
 			return nil
 		})
@@ -69,25 +69,27 @@ func (m *Model) tagsKey(k string) (tea.Cmd, bool) {
 	case "d":
 		m.popup = newMenu("Delete tag "+t.Name, []menuItem{
 			{"l", "Delete local tag only", func() tea.Cmd {
-				return m.do(func() error { return m.repo.DeleteTag(t.Name) })
+				return m.doRepo(func(r *git.Repo) error { return r.DeleteTag(t.Name) })
 			}},
 			{"r", "Delete local and remote tag", func() tea.Cmd {
-				return m.startNet("delete tag", func(ctx context.Context) error {
-					if err := m.repo.DeleteTag(t.Name); err != nil {
+				remote := m.remoteName()
+				return m.startNetRepo("delete tag", func(ctx context.Context, r *git.Repo) error {
+					if err := r.DeleteTag(t.Name); err != nil {
 						return err
 					}
-					return m.repo.DeleteRemoteTag(ctx, m.remoteName(), t.Name)
+					return r.DeleteRemoteTag(ctx, remote, t.Name)
 				})
 			}},
 		})
 		return nil, true
 	case "P":
-		return m.startNet("push tag", func(ctx context.Context) error {
-			return m.repo.PushTag(ctx, m.remoteName(), t.Name)
+		remote := m.remoteName()
+		return m.startNetRepo("push tag", func(ctx context.Context, r *git.Repo) error {
+			return r.PushTag(ctx, remote, t.Name)
 		}), true
 	case " ":
 		m.confirm("Checkout tag", "Check out tag "+t.Name+"?\nHEAD will be detached.", func() tea.Cmd {
-			return m.do(func() error { return m.repo.Checkout(t.Name) })
+			return m.doRepo(func(r *git.Repo) error { return r.Checkout(t.Name) })
 		})
 		return nil, true
 	case "enter":

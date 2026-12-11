@@ -85,3 +85,35 @@ func mustWrite(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+
+func TestRedactURLFragmentAndArgs(t *testing.T) {
+	gotURL := redactURL("https://user:pass@example.com/mcp?token=abc#access_token=secret")
+	if gotURL != "https://example.com/mcp?redacted#redacted" {
+		t.Fatalf("unexpected redacted URL: %q", gotURL)
+	}
+
+	gotArgs := redactArgs([]string{
+		"--auth",
+		"--url", "https://example.com",
+		"-H", "Authorization: Bearer topsecret",
+		"X-Api-Key: secret123",
+		"Bearer abcdef",
+		"--token=xyz",
+	})
+	want := []string{
+		"--auth",
+		"--url", "https://example.com",
+		"-H", "Authorization: <redacted>",
+		"X-Api-Key: <redacted>",
+		"<redacted>",
+		"--token=<redacted>",
+	}
+	if len(gotArgs) != len(want) {
+		t.Fatalf("len %d != %d: %#v", len(gotArgs), len(want), gotArgs)
+	}
+	for i := range want {
+		if gotArgs[i] != want[i] {
+			t.Errorf("arg[%d] = %q, want %q", i, gotArgs[i], want[i])
+		}
+	}
+}

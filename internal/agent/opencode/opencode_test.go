@@ -254,7 +254,7 @@ func TestIncrementalPollSQLite(t *testing.T) {
 		t.Fatalf("call_7: %+v", a)
 	}
 	// the driver must refuse writes through the read-only connection
-	ro, _ := (&sqlBackend{path: filepath.Join(root, "opencode.db")}).open()
+	ro, _ := (&sqlBackend{path: filepath.Join(root, "opencode.db")}).getDB()
 	defer ro.Close()
 	if _, err := ro.Exec(`DELETE FROM part`); err == nil {
 		t.Fatal("read-only connection accepted a write")

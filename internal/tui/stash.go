@@ -10,14 +10,14 @@ func (m *Model) stashItems(int) []item {
 	var out []item
 	for _, s := range m.stashes.stashes {
 		t := "{" + itoa(s.Index) + "} " + oneLine(sanitizeText(s.Subject))
-		out = append(out, item{key: s.Subject, plain: t, styled: t})
+		out = append(out, item{key: s.Ref, plain: t, styled: t})
 	}
 	return out
 }
 
 func (m *Model) selStash() (git.Stash, bool) {
 	for _, s := range m.stashes.stashes {
-		if s.Subject == m.stashes.list.key {
+		if s.Ref == m.stashes.list.key {
 			return s, true
 		}
 	}
@@ -40,15 +40,15 @@ func (m *Model) stashKey(k string) (tea.Cmd, bool) {
 	}
 	switch k {
 	case " ":
-		return m.do(func() error { return m.repo.StashApply(s.Index) }), true
+		return m.doRepo(func(r *git.Repo) error { return r.StashApply(s.Index) }), true
 	case "g":
-		return m.do(func() error { return m.repo.StashPop(s.Index) }), true
+		return m.doRepo(func(r *git.Repo) error { return r.StashPop(s.Index) }), true
 	case "enter":
 		m.mainFocus = true
 		return nil, true
 	case "d":
 		m.confirm("Drop stash", "Drop "+s.Ref+"?\n"+s.Subject, func() tea.Cmd {
-			return m.do(func() error { return m.repo.StashDrop(s.Index) })
+			return m.doRepo(func(r *git.Repo) error { return r.StashDrop(s.Index) })
 		})
 		return nil, true
 	}

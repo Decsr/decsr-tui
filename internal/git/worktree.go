@@ -49,24 +49,35 @@ func (r *Repo) Worktrees() ([]Worktree, error) {
 // AddWorktree adds a worktree at path. With newBranch, branch is created;
 // otherwise it is checked out (an empty branch lets git pick).
 func (r *Repo) AddWorktree(path, branch string, newBranch bool) error {
+	if err := validateArg("path", path); err != nil {
+		return err
+	}
+	if newBranch || branch != "" {
+		if err := validateArg("branch", branch); err != nil {
+			return err
+		}
+	}
 	args := []string{"worktree", "add"}
 	switch {
 	case newBranch:
-		args = append(args, "-b", branch, path)
+		args = append(args, "-b", branch, "--", path)
 	case branch != "":
-		args = append(args, path, branch)
+		args = append(args, "--", path, branch)
 	default:
-		args = append(args, path)
+		args = append(args, "--", path)
 	}
 	return r.write(args...)
 }
 
 func (r *Repo) RemoveWorktree(path string, force bool) error {
+	if err := validateArg("path", path); err != nil {
+		return err
+	}
 	args := []string{"worktree", "remove"}
 	if force {
 		args = append(args, "--force")
 	}
-	return r.write(append(args, path)...)
+	return r.write(append(args, "--", path)...)
 }
 
 func (r *Repo) PruneWorktrees() error { return r.write("worktree", "prune") }

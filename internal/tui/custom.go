@@ -27,6 +27,9 @@ type tmplData struct {
 
 // context is the custom-command context of the focused panel.
 func (m *Model) context() string {
+	if m.activity != actSCM && m.activity != actAgents {
+		return "global"
+	}
 	switch m.focus {
 	case pFiles:
 		return "files"

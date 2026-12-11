@@ -230,7 +230,7 @@ func nodeCost(cfg config.Config, n wnode) (usd float64, known bool) {
 	if u.Input+u.Output+u.CacheRead+u.CacheWrite == 0 {
 		return 0, false
 	}
-	return pricing.Cost(cfg, n.runner, n.model, u.Input+u.CacheWrite, u.CacheRead, u.Output)
+	return pricing.CostWithCacheWrite(cfg, n.runner, n.model, u.Input, u.CacheRead, u.CacheWrite, u.Output)
 }
 
 // sessionCost sums the known cost of every node; unknown says some node's

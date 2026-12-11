@@ -15,6 +15,7 @@ import (
 type commitsPanel struct {
 	commits []git.Commit
 	lanes   []laneRow       // the graph of commits
+	limit   int             // custom commit limit (0 uses commitLimit)
 	all     bool            // every branch, not only the current one
 	listAll bool            // the view the rows were read for
 	moving  bool            // a move is running
@@ -22,6 +23,13 @@ type commitsPanel struct {
 	inHead  map[string]bool // the listed commits in the history of HEAD
 	list    list
 	sub     *commitSub // the files of one commit
+}
+
+func (m *Model) commitReadLimit() int {
+	if m.commits.limit > 0 {
+		return m.commits.limit
+	}
+	return commitLimit
 }
 
 type commitSub struct {
@@ -40,7 +48,15 @@ func (m *Model) commitItems(w int) []item {
 	if m.commits.list.filter != "" {
 		lanes = nil
 	}
-	return m.commitRows(m.commits.commits, lanes, w)
+	rows := m.commitRows(m.commits.commits, lanes, w)
+	if len(m.commits.commits) >= m.commitReadLimit() {
+		rows = append(rows, item{
+			key:    "__load_more__",
+			plain:  "+ Load more commits...",
+			styled: sDim.Render("+ Load more commits..."),
+		})
+	}
+	return rows
 }
 
 func (m *Model) inClip(hash string) int {
@@ -146,7 +162,7 @@ func (m *Model) moveCommit(c git.Commit, delta int) tea.Cmd {
 func (m *Model) revertCommit(c git.Commit) {
 	if len(c.Parents) < 2 {
 		m.confirm("Revert", "Revert "+c.Short+"?\n"+c.Subject, func() tea.Cmd {
-			return m.do(func() error { return m.repo.Revert(c.Hash) })
+			return m.doRepo(func(r *git.Repo) error { return r.Revert(c.Hash) })
 		})
 		return
 	}
@@ -157,7 +173,7 @@ func (m *Model) revertCommit(c git.Commit) {
 			p = p[:7]
 		}
 		items = append(items, menuItem{fmt.Sprint(n), fmt.Sprintf("Parent %d (%s)", n, p), func() tea.Cmd {
-			return m.do(func() error { return m.repo.RevertMerge(c.Hash, n) })
+			return m.doRepo(func(r *git.Repo) error { return r.RevertMerge(c.Hash, n) })
 		}})
 	}
 	m.popup = newMenu("Revert merge "+c.Short+": keep which parent?", items)
@@ -169,9 +185,9 @@ func (m *Model) rewordCommit(c git.Commit) {
 			return nil
 		}
 		if c.Hash == m.headHash && !m.hasStaged() {
-			return m.do(func() error { return m.repo.Commit(msg, true) })
+			return m.doRepo(func(r *git.Repo) error { return r.Commit(msg, true) })
 		}
-		return m.do(func() error { return m.repo.Reword(c.Hash, msg) })
+		return m.doRepo(func(r *git.Repo) error { return r.Reword(c.Hash, msg) })
 	})
 }
 
@@ -234,17 +250,17 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 		}
 	case "s":
 		m.confirm("Squash", "Squash "+c.Short+" into its parent?\nBoth messages are kept.", func() tea.Cmd {
-			return m.do(func() error { return m.repo.SquashInto(c.Hash) })
+			return m.doRepo(func(r *git.Repo) error { return r.SquashInto(c.Hash) })
 		})
 		return nil, true
 	case "f":
 		m.confirm("Fixup", "Fixup "+c.Short+" into its parent?\nThis message is discarded.", func() tea.Cmd {
-			return m.do(func() error { return m.repo.Fixup(c.Hash) })
+			return m.doRepo(func(r *git.Repo) error { return r.Fixup(c.Hash) })
 		})
 		return nil, true
 	case "d":
 		m.confirm("Drop commit", "Drop "+c.Short+"?\n"+c.Subject, func() tea.Cmd {
-			return m.do(func() error { return m.repo.Drop(c.Hash) })
+			return m.doRepo(func(r *git.Repo) error { return r.Drop(c.Hash) })
 		})
 		return nil, true
 	case "r":
@@ -255,9 +271,9 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 	case "ctrl+k":
 		return m.moveCommit(c, -1), true
 	case "e":
-		return m.do(func() error { return m.repo.EditCommit(c.Hash) }), true
+		return m.doRepo(func(r *git.Repo) error { return r.EditCommit(c.Hash) }), true
 	case "F":
-		return m.do(func() error { return m.repo.FixupInto(c.Hash) }), true
+		return m.doRepo(func(r *git.Repo) error { return r.FixupInto(c.Hash) }), true
 	case "C":
 		if i := m.inClip(c.Hash); i >= 0 {
 			m.clip = append(m.clip[:i], m.clip[i+1:]...)
@@ -272,7 +288,7 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 		hashes := m.clipHashes()
 		m.confirm("Cherry-pick", "Cherry-pick "+plural(len(hashes), "commit", "commits")+" onto "+m.head.Branch+"?", func() tea.Cmd {
 			m.clip = nil
-			return m.do(func() error { return m.repo.CherryPick(hashes...) })
+			return m.doRepo(func(r *git.Repo) error { return r.CherryPick(hashes...) })
 		})
 		return nil, true
 	case "t":
@@ -283,7 +299,17 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 	case "ctrl+g":
 		p.all = !p.all
 		return m.loadCmd(true), true
+	case "L":
+		if len(p.commits) >= m.commitReadLimit() {
+			p.limit = m.commitReadLimit() + commitLimit
+			return m.loadCmd(true), true
+		}
+		return nil, false
 	case "enter":
+		if p.list.key == "__load_more__" {
+			p.limit = m.commitReadLimit() + commitLimit
+			return m.loadCmd(true), true
+		}
 		if !ok {
 			return nil, true
 		}
@@ -294,7 +320,7 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		reset := func(mode string) tea.Cmd {
-			return m.do(func() error { return m.repo.Reset(c.Hash, mode) })
+			return m.doRepo(func(r *git.Repo) error { return r.Reset(c.Hash, mode) })
 		}
 		m.popup = newMenu("Reset to "+c.Short, []menuItem{
 			{"s", "Soft (keep index and files)", func() tea.Cmd { return reset("soft") }},
@@ -306,11 +332,17 @@ func (m *Model) commitsKey(k string) (tea.Cmd, bool) {
 		})
 		return nil, true
 	case "A":
+		if !ok {
+			return nil, true
+		}
 		m.confirm("Amend", "Amend HEAD with the staged changes?", func() tea.Cmd {
-			return m.do(func() error { return m.repo.Commit("", true) })
+			return m.doRepo(func(r *git.Repo) error { return r.Commit("", true) })
 		})
 		return nil, true
 	case "Y":
+		if !ok {
+			return nil, true
+		}
 		if r, found := m.links.commits[c.Hash]; ok && found {
 			return m.jumpToStep(r), true
 		}

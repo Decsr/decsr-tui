@@ -24,13 +24,9 @@ var (
 	Fail   = lipgloss.AdaptiveColor{Dark: "#ff5c7a", Light: "#d6336c"} // failed, - lines
 	Sel    = lipgloss.AdaptiveColor{Dark: "#1c2b4d", Light: "#e7ecfb"} // background of the selected row or card
 
-	// Galaxy surface & accent colours matching Decsr Code.
+	// Galaxy surface colours matching Decsr Code.
 	GalaxyBg      = lipgloss.Color("#0b1426")
 	GalaxyPanelBg = lipgloss.Color("#101c36")
-	GalaxyBright  = lipgloss.Color("#e8f1ff")
-	GalaxyAzure   = lipgloss.Color("#4a86ff")
-	GalaxyCyan    = lipgloss.Color("#5ce1e6")
-	GalaxyGold    = lipgloss.Color("#ffd166")
 
 	// Brand colours of runner glyphs.
 	Claude   = lipgloss.AdaptiveColor{Dark: "#D97757", Light: "#c15f3c"}
@@ -167,16 +163,4 @@ func detectTerminal(getenv func(string) string, tty bool, query func() bool) (da
 		return true, false
 	}
 	return query(), true
-}
-
-// WithDark runs f with the dark variants of every adaptive colour, whatever
-// the theme is, and restores the theme after. A screen that paints its own dark
-// background (Home) renders inside it. It is for the render goroutine only.
-func WithDark(f func() string) string {
-	if IsDark() {
-		return f()
-	}
-	setDark(true)
-	defer setDark(false)
-	return f()
 }

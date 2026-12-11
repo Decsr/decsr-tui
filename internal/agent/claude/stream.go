@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -308,13 +307,20 @@ func (s *stream) toolActivity(b block, at time.Time) agent.Activity {
 			a.OldText, a.NewText = str("old_string"), str("new_string")
 		case "MultiEdit":
 			edits, _ := in["edits"].([]any)
+			var olds, news []string
 			for _, e := range edits {
 				m, _ := e.(map[string]any)
 				o, _ := m["old_string"].(string)
 				n, _ := m["new_string"].(string)
-				a.OldText += o
-				a.NewText += n
+				if o != "" {
+					olds = append(olds, o)
+				}
+				if n != "" {
+					news = append(news, n)
+				}
 			}
+			a.OldText = strings.Join(olds, "\n")
+			a.NewText = strings.Join(news, "\n")
 		case "NotebookEdit":
 			a.NewText = str("new_source")
 		case "Write":
@@ -365,47 +371,12 @@ func classify(name string) agent.Kind {
 	return agent.KindTool
 }
 
-func relPath(cwd, p string) string {
-	if p == "" || cwd == "" || !filepath.IsAbs(p) {
-		return p
-	}
-	rel, err := filepath.Rel(cwd, p)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return p
-	}
-	return rel
-}
+func relPath(cwd, p string) string { return agent.RelPath(cwd, p) }
 
-func countLines(s string) int {
-	if s == "" {
-		return 0
-	}
-	n := strings.Count(s, "\n")
-	if !strings.HasSuffix(s, "\n") {
-		n++
-	}
-	return n
-}
+func countLines(s string) int { return agent.CountLines(s) }
 
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = strings.TrimSpace(s[:i])
-	}
-	return s
-}
+func firstLine(s string) string { return agent.FirstLine(s) }
 
-func capStr(s string) string {
-	if len(s) > detailCap {
-		return s[:detailCap]
-	}
-	return s
-}
+func capStr(s string) string { return agent.CapStr(s, detailCap, "") }
 
-func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n-1]) + "..."
-	}
-	return s
-}
+func truncate(s string, n int) string { return agent.Truncate(s, n, "...") }

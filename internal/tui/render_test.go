@@ -11,7 +11,6 @@ import (
 
 	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/git"
-	"github.com/Decsr/decsr-tui/internal/ui"
 )
 
 func trueColor(t *testing.T) {
@@ -196,18 +195,5 @@ func TestLiveRenderers(t *testing.T) {
 		if !strings.Contains(line, want) {
 			t.Errorf("running line %q lacks %q", line, want)
 		}
-	}
-}
-
-func TestStatusBarFits(t *testing.T) {
-	sb := NewStatusBar(60).WithBranch("main").WithState("watching").WithStageInfo("a long long long long long stage text that scrolls").
-		WithHints([]ui.Hint{{Key: "q", Label: "quit"}, {Key: "?", Label: "help"}})
-	for _, l := range strings.Split(sb.View(), "\n") {
-		if lipgloss.Width(l) > 60 {
-			t.Errorf("status line wider than 60: %q", ansi.Strip(l))
-		}
-	}
-	if sb.AdvanceScroll().View() == "" {
-		t.Error("empty status bar")
 	}
 }

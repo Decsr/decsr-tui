@@ -18,6 +18,9 @@ type TodoItem struct{ Action, Hash, Subject string }
 func (r *Repo) RebaseTodo(base string) ([]TodoItem, error) {
 	rng := "HEAD"
 	if base != "--root" {
+		if err := validateArg("base", base); err != nil {
+			return nil, err
+		}
 		rng = base + "..HEAD"
 	}
 	out, err := r.read("log", "--reverse", "--topo-order", "--no-merges", "--format=%H%x00%s", rng, "--")
@@ -71,7 +74,8 @@ func tempFile(content string) (string, error) {
 func (r *Repo) rebase(base string, todo []TodoItem, msg string) error {
 	var b strings.Builder
 	for _, it := range todo {
-		fmt.Fprintf(&b, "%s %s %s\n", it.Action, it.Hash, it.Subject)
+		subj := strings.NewReplacer("\r", " ", "\n", " ").Replace(it.Subject)
+		fmt.Fprintf(&b, "%s %s %s\n", it.Action, it.Hash, subj)
 	}
 	todoFile, err := tempFile(b.String())
 	if err != nil {
@@ -246,14 +250,27 @@ func (r *Repo) CherryPick(hashes ...string) error {
 	if len(hashes) == 0 {
 		return fmt.Errorf("cherry-pick: no commits given")
 	}
+	for _, h := range hashes {
+		if err := validateArg("commit", h); err != nil {
+			return err
+		}
+	}
 	return r.write(append([]string{"cherry-pick"}, hashes...)...)
 }
 
 // Revert creates a commit undoing hash.
-func (r *Repo) Revert(hash string) error { return r.write("revert", "--no-edit", hash) }
+func (r *Repo) Revert(hash string) error {
+	if err := validateArg("commit", hash); err != nil {
+		return err
+	}
+	return r.write("revert", "--no-edit", hash)
+}
 
 // RevertMerge reverts a merge commit relative to its parent number (1-based).
 func (r *Repo) RevertMerge(hash string, parent int) error {
+	if err := validateArg("commit", hash); err != nil {
+		return err
+	}
 	return r.write("revert", "--no-edit", "-m", fmt.Sprint(parent), hash)
 }
 

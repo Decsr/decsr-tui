@@ -470,29 +470,6 @@ func TestNodeLiveEmpty(t *testing.T) {
 	}
 }
 
-func TestAgentsStatusLine(t *testing.T) {
-	m := agentsModel(t, twoSessions())
-	press(m, pk(pAgent))
-	s := ansi.Strip(m.statusLine())
-	for _, want := range []string{"claude", "tok", "3 nodes", "running"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("status line lacks %q: %q", want, s)
-		}
-	}
-	for w := 30; w <= 120; w++ {
-		resize(m, w, 40)
-		line := m.statusLine()
-		if lenW(line) > w || strings.Contains(line, "…") {
-			t.Fatalf("w=%d: %q", w, ansi.Strip(line))
-		}
-	}
-	resize(m, 120, 40)
-	press(m, pk(pFiles))
-	if s := ansi.Strip(m.statusLine()); !strings.Contains(s, "● idle") {
-		t.Errorf("status line off the panel: %q", s)
-	}
-}
-
 func TestAgentEventNamesAreSanitized(t *testing.T) {
 	useTheme(t, ui.ThemeDark)
 	src := twoSessions()

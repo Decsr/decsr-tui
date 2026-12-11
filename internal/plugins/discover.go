@@ -265,21 +265,38 @@ func redactArgs(args []string) []string {
 	redactNext := false
 	for i, a := range args {
 		if redactNext {
-			out[i] = "<redacted>"
 			redactNext = false
-			continue
+			if !strings.HasPrefix(a, "-") {
+				out[i] = redactHeaderOrValue(a)
+				continue
+			}
 		}
 		low := strings.ToLower(a)
 		if k, _, ok := strings.Cut(a, "="); ok && looksSecretKey(k) {
 			out[i] = k + "=<redacted>"
 			continue
 		}
-		if strings.HasPrefix(low, "-") && looksSecretKey(low) {
+		if k, _, ok := strings.Cut(a, ":"); ok && looksSecretKey(k) {
+			out[i] = k + ": <redacted>"
+			continue
+		}
+		if strings.Contains(low, "bearer ") {
+			out[i] = "<redacted>"
+			continue
+		}
+		if strings.HasPrefix(low, "-") && (looksSecretKey(low) || low == "-h" || low == "--header") {
 			redactNext = true
 		}
 		out[i] = a
 	}
 	return out
+}
+
+func redactHeaderOrValue(a string) string {
+	if k, _, ok := strings.Cut(a, ":"); ok {
+		return k + ": <redacted>"
+	}
+	return "<redacted>"
 }
 
 func looksSecretKey(s string) bool {
@@ -303,6 +320,9 @@ func redactURL(raw string) string {
 	u.User = nil
 	if u.RawQuery != "" {
 		u.RawQuery = "redacted"
+	}
+	if u.Fragment != "" {
+		u.Fragment = "redacted"
 	}
 	return u.String()
 }

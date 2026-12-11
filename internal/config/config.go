@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
+	"path"
 	"path/filepath"
 
 	"gopkg.in/yaml.v3"
@@ -55,9 +57,10 @@ type Config struct {
 // CacheReadPerMTok is optional: cached input is billed at InputPerMTok when it
 // is zero.
 type ModelPrice struct {
-	InputPerMTok     float64 `yaml:"input_per_mtok"`
-	OutputPerMTok    float64 `yaml:"output_per_mtok"`
-	CacheReadPerMTok float64 `yaml:"cache_read_per_mtok,omitempty"`
+	InputPerMTok      float64 `yaml:"input_per_mtok"`
+	OutputPerMTok     float64 `yaml:"output_per_mtok"`
+	CacheReadPerMTok  float64 `yaml:"cache_read_per_mtok,omitempty"`
+	CacheWritePerMTok float64 `yaml:"cache_write_per_mtok,omitempty"`
 }
 
 // Contexts are the values a custom command's context may take.
@@ -154,6 +157,24 @@ func (c *Config) validate() error {
 		for _, p := range cc.Prompts {
 			if p.Name == "" {
 				return fmt.Errorf("%s: a prompt needs a name", at)
+			}
+		}
+	}
+	for pat, p := range c.Pricing {
+		if pat == "" {
+			return errors.New("pricing: empty model key")
+		}
+		if _, err := path.Match(pat, ""); err != nil {
+			return fmt.Errorf("pricing[%q]: invalid glob: %w", pat, err)
+		}
+		for field, val := range map[string]float64{
+			"input_per_mtok":       p.InputPerMTok,
+			"output_per_mtok":      p.OutputPerMTok,
+			"cache_read_per_mtok":  p.CacheReadPerMTok,
+			"cache_write_per_mtok": p.CacheWritePerMTok,
+		} {
+			if math.IsNaN(val) || math.IsInf(val, 0) || val < 0 {
+				return fmt.Errorf("pricing[%q].%s: must be a non-negative finite number", pat, field)
 			}
 		}
 	}

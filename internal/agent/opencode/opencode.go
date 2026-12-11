@@ -33,6 +33,7 @@ type source struct {
 
 	mu     sync.Mutex
 	models map[string]modelAt // session id -> its model as of an update time
+	sql    *sqlBackend
 }
 
 // modelAt is a model read when the session was last updated at at.
@@ -75,10 +76,19 @@ func NewWithRoot(dataDir string) agent.Source { return &source{root: dataDir} }
 
 func (s *source) Name() string { return "opencode" }
 
+func (s *source) getSQLBackend(path string) *sqlBackend {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sql == nil || s.sql.path != path {
+		s.sql = &sqlBackend{path: path}
+	}
+	return s.sql
+}
+
 func (s *source) backends() []backend {
 	var out []backend
 	if db := filepath.Join(s.root, "opencode.db"); fileExists(db) {
-		out = append(out, &sqlBackend{path: db})
+		out = append(out, s.getSQLBackend(db))
 	}
 	if dir := filepath.Join(s.root, "storage"); dirExists(dir) {
 		out = append(out, newJSONBackend(dir))
@@ -115,7 +125,7 @@ func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 func (s *source) Open(sess agent.Session) agent.Tracker {
 	var be backend
 	if strings.HasSuffix(sess.Path, ".db") {
-		be = &sqlBackend{path: sess.Path}
+		be = s.getSQLBackend(sess.Path)
 	} else {
 		be = newJSONBackend(filepath.Join(s.root, "storage"))
 	}

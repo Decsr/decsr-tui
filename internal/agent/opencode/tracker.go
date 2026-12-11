@@ -2,7 +2,6 @@ package opencode
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -54,8 +53,10 @@ func (t *tracker) Poll() (bool, error) {
 			}
 		}
 	}
-	if live := time.Since(t.main.last) < liveWindow; live != t.live {
-		t.live, changed = live, true
+	if !t.main.last.IsZero() {
+		if live := time.Since(t.main.last) < liveWindow; live != t.live {
+			t.live, changed = live, true
+		}
 	}
 	if changed || t.built == nil {
 		t.dirty = true
@@ -95,10 +96,12 @@ func (t *tracker) Snapshot() agent.Snapshot {
 	if (ss.Title == "" || strings.HasPrefix(ss.Title, "New session")) && b.prompt != "" {
 		ss.Title = truncate(firstLine(b.prompt), 80)
 	}
-	if !t.main.last.IsZero() && t.main.last.After(ss.Updated) {
-		ss.Updated = t.main.last
+	if !t.main.last.IsZero() {
+		if t.main.last.After(ss.Updated) {
+			ss.Updated = t.main.last
+		}
+		ss.Live = t.live
 	}
-	ss.Live = t.live
 
 	acts := append([]agent.Activity(nil), b.acts...)
 	snap := agent.Snapshot{Session: ss, Activities: acts, Usage: b.usage}
@@ -302,13 +305,26 @@ func (b *built) addTool(partID string, p part, cwd string, at time.Time) {
 		a.Kind, a.File, a.Dir = agent.KindEdit, file, cwd
 		a.OldText, a.NewText = str("oldString"), str("newString")
 		if edits, ok := in["edits"].([]any); ok {
+			var olds, news []string
+			if a.OldText != "" {
+				olds = append(olds, a.OldText)
+			}
+			if a.NewText != "" {
+				news = append(news, a.NewText)
+			}
 			for _, e := range edits {
 				m, _ := e.(map[string]any)
 				o, _ := m["oldString"].(string)
 				n, _ := m["newString"].(string)
-				a.OldText += o
-				a.NewText += n
+				if o != "" {
+					olds = append(olds, o)
+				}
+				if n != "" {
+					news = append(news, n)
+				}
 			}
+			a.OldText = strings.Join(olds, "\n")
+			a.NewText = strings.Join(news, "\n")
 		}
 		a.Removed, a.Added = countLines(a.OldText), countLines(a.NewText)
 		a.Title = p.Tool + " " + relPath(cwd, file)
@@ -398,35 +414,11 @@ func firstNonEmpty(ss ...string) string {
 	return ""
 }
 
-func relPath(cwd, p string) string {
-	if p == "" || cwd == "" || !filepath.IsAbs(p) {
-		return p
-	}
-	rel, err := filepath.Rel(cwd, p)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return p
-	}
-	return rel
-}
+func relPath(cwd, p string) string { return agent.RelPath(cwd, p) }
 
-func countLines(s string) int {
-	if s == "" {
-		return 0
-	}
-	n := strings.Count(s, "\n")
-	if !strings.HasSuffix(s, "\n") {
-		n++
-	}
-	return n
-}
+func countLines(s string) int { return agent.CountLines(s) }
 
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = strings.TrimSpace(s[:i])
-	}
-	return s
-}
+func firstLine(s string) string { return agent.FirstLine(s) }
 
 // outAt validates the index where a result starts in the final detail: 0 when
 // there is no result or the trim or the cap removed its start.
@@ -437,20 +429,9 @@ func outAt(at int, out, detail string) int {
 	return at
 }
 
-func capStr(s string) string {
-	if len(s) > detailCap {
-		return s[:detailCap]
-	}
-	return s
-}
+func capStr(s string) string { return agent.CapStr(s, detailCap, "") }
 
-func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n-1]) + "..."
-	}
-	return s
-}
+func truncate(s string, n int) string { return agent.Truncate(s, n, "...") }
 
 // modelName is the model a message names: its modelID, else the model object
 // as "providerID/modelID", else the model string.

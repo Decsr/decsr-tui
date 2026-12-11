@@ -4,14 +4,16 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go driver, used read-only
+
+	"github.com/Decsr/decsr-tui/internal/agent"
 )
 
 type backend interface {
@@ -219,7 +221,7 @@ func (b *jsonBackend) load(d *sessData) (bool, error) {
 			}
 			var p struct {
 				ID   string
-				Time struct{ Start, Created int64 }
+				Time struct{ Start int64 }
 			}
 			if json.Unmarshal(data, &p) != nil {
 				continue
@@ -237,26 +239,37 @@ func (b *jsonBackend) load(d *sessData) (bool, error) {
 
 // ---- SQLite ----
 
-type sqlBackend struct{ path string }
+type sqlBackend struct {
+	path string
+	mu   sync.Mutex
+	db   *sql.DB
+}
 
-func (b *sqlBackend) open() (*sql.DB, error) {
-	u := "file:" + filepath.ToSlash(b.path)
-	if !strings.HasPrefix(filepath.ToSlash(b.path), "/") {
-		u = "file:/" + filepath.ToSlash(b.path) // Windows drive path
+func (b *sqlBackend) getDB() (*sql.DB, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !agent.IsRegularFile(b.path) {
+		if b.db != nil {
+			_ = b.db.Close()
+			b.db = nil
+		}
+		return nil, os.ErrNotExist
 	}
-	q := url.Values{}
-	q.Add("mode", "ro")
-	q.Add("_pragma", "query_only(1)")
-	q.Add("_pragma", "busy_timeout(2000)")
-	return sql.Open("sqlite", u+"?"+q.Encode())
+	if b.db == nil {
+		db, err := agent.OpenSQLiteRO(b.path)
+		if err != nil {
+			return nil, err
+		}
+		b.db = db
+	}
+	return b.db, nil
 }
 
 func (b *sqlBackend) query(where string, args ...any) ([]rawSession, error) {
-	db, err := b.open()
+	db, err := b.getDB()
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
 	const sel = `SELECT s.id, COALESCE(s.parent_id,''), COALESCE(s.directory,''), COALESCE(p.worktree,''),
 		COALESCE(s.title,''), COALESCE(s.time_created,0), COALESCE(s.time_updated,0)
 		FROM session s LEFT JOIN project p ON p.id = s.project_id `
@@ -289,11 +302,10 @@ func (b *sqlBackend) children(parentID string) ([]rawSession, error) {
 }
 
 func (b *sqlBackend) load(d *sessData) (bool, error) {
-	db, err := b.open()
+	db, err := b.getDB()
 	if err != nil {
 		return false, err
 	}
-	defer db.Close()
 	changed := false
 	rows, err := db.Query(`SELECT id, COALESCE(time_created,0), COALESCE(time_updated,0), data
 		FROM message WHERE session_id = ? AND time_updated >= ?`, d.id, d.sinceMsg)
@@ -312,7 +324,11 @@ func (b *sqlBackend) load(d *sessData) (bool, error) {
 		d.sinceMsg = max(d.sinceMsg, u)
 		d.touch(ms(u))
 	}
+	msgErr := rows.Err()
 	rows.Close()
+	if msgErr != nil {
+		return changed, msgErr
+	}
 	rows, err = db.Query(`SELECT id, message_id, COALESCE(time_created,0), COALESCE(time_updated,0), data
 		FROM part WHERE session_id = ? AND time_updated >= ?`, d.id, d.sincePart)
 	if err != nil {
@@ -353,11 +369,10 @@ func (d *sessData) sortedMsgs() []*msgRec {
 // read straight from the store (the session row has none). It looks at the
 // newest 30 messages and returns "" when none names a model.
 func (b *sqlBackend) latestModel(id string) string {
-	db, err := b.open()
+	db, err := b.getDB()
 	if err != nil {
 		return ""
 	}
-	defer db.Close()
 	rows, err := db.Query(`SELECT data FROM message WHERE session_id = ? ORDER BY COALESCE(time_created,0) DESC LIMIT 30`, id)
 	if err != nil {
 		return ""

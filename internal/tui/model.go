@@ -207,6 +207,7 @@ type (
 	agentTickMsg  struct{}
 	spinTickMsg   struct{}
 	dataMsg       struct {
+		dir       string
 		full      bool
 		all       bool // commits holds every branch
 		head      git.Head
@@ -290,10 +291,10 @@ func (m *Model) startup() tea.Cmd { return tea.Batch(m.loadCmd(true), m.sessions
 
 // loadCmd reads git state; full also reads branches, commits and stashes.
 func (m *Model) loadCmd(full bool) tea.Cmd {
-	repo, all := m.repo, m.commits.all
+	repo, all, limit := m.repo, m.commits.all, m.commitReadLimit()
 	return func() tea.Msg {
 		var d dataMsg
-		d.full, d.all = full, all
+		d.dir, d.full, d.all = repo.Dir, full, all
 		d.head, d.files, d.err = repo.Status()
 		if d.err != nil {
 			return d
@@ -304,7 +305,7 @@ func (m *Model) loadCmd(full bool) tea.Cmd {
 		}
 		if full {
 			d.branches, _ = repo.Branches()
-			d.commits, _ = repo.LogGraph("", all, commitLimit)
+			d.commits, _ = repo.LogGraph("", all, limit)
 			d.stashes, _ = repo.Stashes()
 			d.tags, _ = repo.Tags()
 			d.worktrees, _ = repo.Worktrees()
@@ -392,6 +393,11 @@ func (m *Model) do(f func() error) tea.Cmd {
 	return func() tea.Msg { return actionMsg{f()} }
 }
 
+func (m *Model) doRepo(f func(*git.Repo) error) tea.Cmd {
+	repo := m.repo
+	return func() tea.Msg { return actionMsg{f(repo)} }
+}
+
 func (m *Model) startNet(name string, f func(ctx context.Context) error) tea.Cmd {
 	if m.net != nil {
 		return nil
@@ -406,15 +412,28 @@ func (m *Model) startNet(name string, f func(ctx context.Context) error) tea.Cmd
 	return tea.Batch(run, m.spin.Tick)
 }
 
+func (m *Model) startNetRepo(name string, f func(ctx context.Context, r *git.Repo) error) tea.Cmd {
+	repo := m.repo
+	return m.startNet(name, func(ctx context.Context) error { return f(ctx, repo) })
+}
+
 // ---- update ----
 
 // Update handles one message, then keeps the main pane in step.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
-	m.syncLists()
 	if m.quit {
 		return m, tea.Quit
 	}
+	switch msg := msg.(type) {
+	case spinner.TickMsg, spinTickMsg:
+		return m, cmd
+	case tea.MouseMsg:
+		if msg.Action == tea.MouseActionMotion {
+			return m, cmd
+		}
+	}
+	m.syncLists()
 	return m, tea.Batch(cmd, m.syncMain())
 }
 
@@ -477,7 +496,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.customDone(msg)
 	case forceWorktreeMsg:
 		m.confirm("Remove worktree", "Worktree "+msg.path+" has changes or is locked.\nRemove it anyway?", func() tea.Cmd {
-			return m.do(func() error { return m.repo.RemoveWorktree(msg.path, true) })
+			return m.doRepo(func(r *git.Repo) error { return r.RemoveWorktree(msg.path, true) })
 		})
 	case mainMsg:
 		if msg.seq == m.main.seq {
@@ -512,7 +531,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return m.applyStg(msg)
 	case forceDeleteMsg:
 		m.confirm("Delete branch", "Branch "+msg.name+" is not fully merged.\nDelete it anyway?", func() tea.Cmd {
-			return m.do(func() error { return m.repo.DeleteBranch(msg.name, true) })
+			return m.doRepo(func(r *git.Repo) error { return r.DeleteBranch(msg.name, true) })
 		})
 	case commitFilesMsg:
 		if msg.err == nil && m.commits.sub != nil && m.commits.sub.hash == msg.hash {
@@ -572,6 +591,9 @@ func (m *Model) sessionsEvery() tea.Cmd {
 }
 
 func (m *Model) applyData(d dataMsg) tea.Cmd {
+	if d.dir != "" && d.dir != m.repo.Dir {
+		return nil
+	}
 	if d.err != nil {
 		m.log.add("status: " + d.err.Error())
 		return nil
@@ -621,7 +643,7 @@ func (m *Model) netDone(msg netDoneMsg) tea.Cmd {
 	case msg.err != nil:
 		if msg.name == "push" && isRejected(msg.err) {
 			m.confirm("Push rejected", "The remote has commits you do not have.\nForce push with lease?", func() tea.Cmd {
-				return m.startNet("push", func(ctx context.Context) error { return m.repo.Push(ctx, true, false) })
+				return m.startNetRepo("push", func(ctx context.Context, r *git.Repo) error { return r.Push(ctx, true, false) })
 			})
 		} else {
 			m.errorPopup(msg.err)
@@ -796,6 +818,10 @@ func (m *Model) switchRepo(dir string) tea.Cmd {
 		m.errorPopup(err)
 		return nil
 	}
+	if m.net != nil {
+		m.net.cancel()
+		m.net = nil
+	}
 	repo.LogFunc = m.log.add
 	m.repo = repo
 	m.headHash = ""
@@ -814,8 +840,12 @@ func (m *Model) switchRepo(dir string) tea.Cmd {
 	m.focus, m.mainFocus = pFiles, false
 	m.scm = newSCMPanel()
 	m.explorer = newExplorerPanel()
+	searchSeq := m.search.seq + 1
 	m.search = newSearchPanel()
+	m.search.seq = searchSeq
+	compareSeq := m.compare.seq + 1
 	m.compare = newComparePanel()
+	m.compare.seq = compareSeq
 	m.plugins = newPluginsPanel()
 	m.filtering = false
 	m.filterIn.SetValue("")
@@ -966,12 +996,22 @@ func (m *Model) syncLists() {
 		case pStash:
 			sec = secStash
 		case pFiles:
+			keepChanges := hasMeta && meta.panel == pFiles && meta.childKey == m.files.list.key && meta.sec == secChanges
+			if keepChanges {
+				for _, x := range m.files.files {
+					if x.Path == m.files.list.key && (x.Unstaged != ' ' || x.Untracked || x.Conflicted) {
+						sec = secChanges
+						goto fileSecDone
+					}
+				}
+			}
 			for _, x := range m.files.files {
 				if x.Path == m.files.list.key && x.Staged != ' ' && !x.Untracked {
 					sec = secStaged
 					break
 				}
 			}
+		fileSecDone:
 		}
 		if m.scm.lastChild == nil {
 			m.scm.lastChild = map[panelID]string{}
@@ -1108,8 +1148,29 @@ func defaultEditor() []string {
 
 // editorCmd opens path in the editor chosen by defaultEditor.
 func (m *Model) editorCmd(path string) tea.Cmd {
+	return m.editorCmdAtLine(path, 0)
+}
+
+// editorCmdAtLine opens path in defaultEditor, jumping to line when line > 0
+// and the editor supports line-number flags.
+func (m *Model) editorCmdAtLine(path string, line int) tea.Cmd {
 	ed := defaultEditor()
-	c := exec.Command(ed[0], append(ed[1:], filepath.Join(m.repo.Dir, filepath.FromSlash(path)))...)
+	abs := filepath.Join(m.repo.Dir, filepath.FromSlash(path))
+	args := append([]string(nil), ed[1:]...)
+	if line > 0 {
+		base := strings.ToLower(filepath.Base(ed[0]))
+		switch base {
+		case "vi", "vim", "nvim", "nano", "emacs", "hx", "helix":
+			args = append(args, fmt.Sprintf("+%d", line), abs)
+		case "code", "cursor":
+			args = append(args, "--goto", fmt.Sprintf("%s:%d", abs, line))
+		default:
+			args = append(args, abs)
+		}
+	} else {
+		args = append(args, abs)
+	}
+	c := exec.Command(ed[0], args...)
 	c.Dir = m.repo.Dir
 	return tea.ExecProcess(c, func(err error) tea.Msg { return editorDoneMsg{err} })
 }

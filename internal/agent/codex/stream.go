@@ -417,7 +417,11 @@ func (s *stream) handleEvent(ev item, raw json.RawMessage, at time.Time) {
 		}
 		if json.Unmarshal(raw, &e) == nil && e.Info != nil {
 			t := e.Info.Total // cumulative for the session; input includes cached
-			s.usage = agent.Usage{Input: t.Input - t.Cached, Output: t.Output, CacheRead: t.Cached, CacheWrite: t.Write,
+			in := t.Input - t.Cached
+			if in < 0 {
+				in = 0
+			}
+			s.usage = agent.Usage{Input: in, Output: t.Output, CacheRead: t.Cached, CacheWrite: t.Write,
 				Context: e.Info.Last.Input + e.Info.Last.Write}
 		}
 	case "exec_command_end":
@@ -524,36 +528,10 @@ func firstNonEmpty(ss ...string) string {
 	return ""
 }
 
-func relPath(cwd, p string) string {
-	if p == "" || cwd == "" || !filepath.IsAbs(p) {
-		return p
-	}
-	rel, err := filepath.Rel(cwd, p)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return p
-	}
-	return rel
-}
+func relPath(cwd, p string) string { return agent.RelPath(cwd, p) }
 
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = strings.TrimSpace(s[:i])
-	}
-	return s
-}
+func firstLine(s string) string { return agent.FirstLine(s) }
 
-func capStr(s string) string {
-	if len(s) > detailCap {
-		return s[:detailCap]
-	}
-	return s
-}
+func capStr(s string) string { return agent.CapStr(s, detailCap, "") }
 
-func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) > n {
-		return string(r[:n-1]) + "..."
-	}
-	return s
-}
+func truncate(s string, n int) string { return agent.Truncate(s, n, "...") }

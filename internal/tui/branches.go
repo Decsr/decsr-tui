@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Decsr/decsr-tui/internal/git"
@@ -110,13 +112,13 @@ func (m *Model) branchesKey(k string) (tea.Cmd, bool) {
 	}
 	switch k {
 	case " ":
-		return m.do(func() error { return m.repo.Checkout(checkoutName) }), true
+		return m.doRepo(func(r *git.Repo) error { return r.Checkout(checkoutName) }), true
 	case "n":
 		m.popup = newInput("New branch from "+b.Name, "", func(name string) tea.Cmd {
 			if name == "" {
 				return nil
 			}
-			return m.do(func() error { return m.repo.CreateBranch(name, b.Name, true) })
+			return m.doRepo(func(r *git.Repo) error { return r.CreateBranch(name, b.Name, true) })
 		})
 		return nil, true
 	case "d":
@@ -126,15 +128,16 @@ func (m *Model) branchesKey(k string) (tea.Cmd, bool) {
 				remote = remote[:i]
 			}
 			m.confirm("Delete remote branch", "Delete branch "+short+" on "+remote+"?\nThis cannot be undone.", func() tea.Cmd {
-				return m.startNet("delete remote branch", func(ctx context.Context) error {
-					return m.repo.DeleteRemoteBranch(ctx, remote, short)
+				return m.startNetRepo("delete remote branch", func(ctx context.Context, r *git.Repo) error {
+					return r.DeleteRemoteBranch(ctx, remote, short)
 				})
 			})
 			return nil, true
 		}
 		m.confirm("Delete branch", "Delete branch "+b.Name+"?", func() tea.Cmd {
+			repo := m.repo
 			return func() tea.Msg {
-				err := m.repo.DeleteBranch(b.Name, false)
+				err := repo.DeleteBranch(b.Name, false)
 				if err != nil && strings.Contains(err.Error(), "not fully merged") {
 					return forceDeleteMsg{b.Name}
 				}
@@ -147,17 +150,17 @@ func (m *Model) branchesKey(k string) (tea.Cmd, bool) {
 			if name == "" || name == b.Name {
 				return nil
 			}
-			return m.do(func() error { return m.repo.RenameBranch(b.Name, name) })
+			return m.doRepo(func(r *git.Repo) error { return r.RenameBranch(b.Name, name) })
 		})
 		return nil, true
 	case "M":
 		m.confirm("Merge", fmt.Sprintf("Merge %s into %s?", b.Name, m.head.Branch), func() tea.Cmd {
-			return m.do(func() error { return m.repo.Merge(b.Name) })
+			return m.doRepo(func(r *git.Repo) error { return r.Merge(b.Name) })
 		})
 		return nil, true
 	case "r":
 		m.confirm("Rebase", fmt.Sprintf("Rebase %s onto %s?", m.head.Branch, b.Name), func() tea.Cmd {
-			return m.do(func() error { return m.repo.RebaseOnto(b.Name) })
+			return m.doRepo(func(r *git.Repo) error { return r.RebaseOnto(b.Name) })
 		})
 		return nil, true
 	case "u":
@@ -172,7 +175,7 @@ func (m *Model) branchesKey(k string) (tea.Cmd, bool) {
 			if up == "" {
 				return nil
 			}
-			return m.do(func() error { return m.repo.SetUpstream(b.Name, up) })
+			return m.doRepo(func(r *git.Repo) error { return r.SetUpstream(b.Name, up) })
 		})
 		return nil, true
 	case "enter":
@@ -183,3 +186,102 @@ func (m *Model) branchesKey(k string) (tea.Cmd, bool) {
 
 // forceDeleteMsg asks whether to force-delete an unmerged branch.
 type forceDeleteMsg struct{ name string }
+
+func (m *Model) branchPickerEntries() []paletteEntry {
+	localSet := map[string]bool{}
+	for _, b := range m.branches.all {
+		if !b.Remote && !strings.HasSuffix(b.Name, "/HEAD") {
+			localSet[b.Name] = true
+		}
+	}
+
+	var out []paletteEntry
+	for _, b := range m.branches.all {
+		if b.Remote || strings.HasSuffix(b.Name, "/HEAD") {
+			continue
+		}
+		name := b.Name
+		var metaParts []string
+		if b.Head {
+			metaParts = append(metaParts, "current")
+		}
+		if b.Ahead > 0 {
+			metaParts = append(metaParts, fmt.Sprintf("↑%d", b.Ahead))
+		}
+		if b.Behind > 0 {
+			metaParts = append(metaParts, fmt.Sprintf("↓%d", b.Behind))
+		}
+		meta := strings.Join(metaParts, " ")
+		isHead := b.Head
+		fn := func() tea.Cmd {
+			if isHead {
+				return nil
+			}
+			return m.doRepo(func(r *git.Repo) error { return r.Checkout(name) })
+		}
+		out = append(out, paletteEntry{
+			category: "Local",
+			label:    oneLine(sanitizeText(name)),
+			key:      meta,
+			fn:       fn,
+		})
+	}
+
+	for _, b := range m.branches.all {
+		if !b.Remote || strings.HasSuffix(b.Name, "/HEAD") || localSet[b.Short] {
+			continue
+		}
+		short := b.Short
+		out = append(out, paletteEntry{
+			category: "Remote",
+			label:    oneLine(sanitizeText(b.Name)),
+			key:      "",
+			fn:       func() tea.Cmd { return m.doRepo(func(r *git.Repo) error { return r.Checkout(short) }) },
+		})
+	}
+
+	base := m.head.Branch
+	if m.head.Detached {
+		base = ""
+	}
+	title := "New branch"
+	if base != "" {
+		title = "New branch from " + base
+	}
+	out = append(out, paletteEntry{
+		category: "New",
+		label:    "+ Create new branch...",
+		key:      "n",
+		fn: func() tea.Cmd {
+			m.popup = newInput(title, "", func(name string) tea.Cmd {
+				if name == "" {
+					return nil
+				}
+				return m.doRepo(func(r *git.Repo) error { return r.CreateBranch(name, base, true) })
+			})
+			return nil
+		},
+	})
+	return out
+}
+
+func (m *Model) openBranchPicker() {
+	in := textinput.New()
+	in.Prompt = ""
+	in.Placeholder = "Filter branches..."
+	in.Cursor.SetMode(cursor.CursorStatic)
+	in.Focus()
+	all := m.branchPickerEntries()
+	cur := 0
+	if len(all) > 1 && all[0].category == "Local" && strings.HasPrefix(all[0].key, "current") && all[1].category != "New" {
+		cur = 1
+	}
+	m.popup = &popup{
+		kind:     pkPalette,
+		title:    "Checkout Branch",
+		in:       in,
+		palette:  all,
+		filtered: all,
+		cur:      cur,
+	}
+}

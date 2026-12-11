@@ -195,8 +195,13 @@ func (s *stream) handle(line string) {
 				if a.Detail != "" {
 					a.Detail += "\n\n"
 				}
-				a.OutAt = len(a.Detail)
+				at := len(a.Detail)
 				a.Detail = capStr(a.Detail+out, detailCap)
+				if at < len(a.Detail) {
+					a.OutAt = at
+				} else {
+					a.OutAt = 0
+				}
 			}
 		} else if r.Status == "ERROR" && strings.TrimSpace(r.Content) != "" {
 			s.acts = append(s.acts, agent.Activity{
@@ -399,12 +404,7 @@ func shortPath(p, cwd string) string {
 	return filepath.Base(p)
 }
 
-func countLines(s string) int {
-	if s == "" {
-		return 0
-	}
-	return strings.Count(s, "\n") + 1
-}
+func countLines(s string) int { return agent.CountLines(s) }
 
 func diffLines(oldText, newText string) (added, removed int) {
 	if oldText == "" && newText == "" {
@@ -413,25 +413,8 @@ func diffLines(oldText, newText string) (added, removed int) {
 	return countLines(newText), countLines(oldText)
 }
 
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return strings.TrimSpace(s[:i])
-	}
-	return s
-}
+func firstLine(s string) string { return agent.FirstLine(s) }
 
-func truncate(s string, max int) string {
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max-1]) + "…"
-}
+func truncate(s string, max int) string { return agent.Truncate(s, max, "…") }
 
-func capStr(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	return s[:max] + "\n…(truncated)"
-}
+func capStr(s string, max int) string { return agent.CapStr(s, max, "\n…(truncated)") }

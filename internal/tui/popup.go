@@ -164,13 +164,14 @@ func (m *Model) popupKey(msg tea.KeyMsg) tea.Cmd {
 			p.cur = 0
 		}
 	case pkHelp: // j k and the page keys scroll; any other key closes
+		maxScroll := max(strings.Count(p.body, "\n"), 0)
 		switch k {
 		case "j", "down":
-			p.scroll++
+			p.scroll = min(p.scroll+1, maxScroll)
 		case "k", "up":
 			p.scroll = max(p.scroll-1, 0)
 		case "pgdown", "ctrl+d", " ":
-			p.scroll += 8
+			p.scroll = min(p.scroll+8, maxScroll)
 		case "pgup", "ctrl+u":
 			p.scroll = max(p.scroll-8, 0)
 		default:
@@ -206,7 +207,7 @@ func (m *Model) popupBox(w, h int) string {
 	if p.kind == pkHelp {
 		lines := strings.Split(p.body, "\n")
 		return ui.Panel(ui.PanelOpts{
-			Title: p.title, Color: p.color(), Body: lines,
+			Title: p.title, Color: p.color(), Body: lines, Scroll: p.scroll,
 			Keys: []ui.Hint{{Key: "any key", Label: "close"}}, ScreenW: w, ScreenH: h,
 		})
 	}

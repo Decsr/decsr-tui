@@ -182,11 +182,11 @@ func (m *Model) filesKey(k string) (tea.Cmd, bool) {
 				stage = true
 			}
 		}
-		return m.do(func() error {
+		return m.doRepo(func(r *git.Repo) error {
 			if stage {
-				return m.repo.Stage(path)
+				return r.Stage(path)
 			}
-			return m.repo.Unstage(path)
+			return r.Unstage(path)
 		}), true
 	case "a":
 		stage := false
@@ -195,22 +195,22 @@ func (m *Model) filesKey(k string) (tea.Cmd, bool) {
 				stage = true
 			}
 		}
-		return m.do(func() error {
+		return m.doRepo(func(r *git.Repo) error {
 			if stage {
-				return m.repo.StageAll()
+				return r.StageAll()
 			}
-			return m.repo.UnstageAll()
+			return r.UnstageAll()
 		}), true
 	case "d":
 		if !ok {
 			return nil, true
 		}
 		fs := m.filesUnder(path, isDir)
-		discard := func(title, what string, f func(string) error) tea.Cmd {
+		discard := func(title, what string, f func(*git.Repo, string) error) tea.Cmd {
 			m.confirm(title, "Discard "+what+" to "+path+"?\nThis cannot be undone.", func() tea.Cmd {
-				return m.do(func() error {
+				return m.doRepo(func(r *git.Repo) error {
 					for _, x := range fs {
-						if err := f(x.Path); err != nil {
+						if err := f(r, x.Path); err != nil {
 							return err
 						}
 					}
@@ -221,10 +221,10 @@ func (m *Model) filesKey(k string) (tea.Cmd, bool) {
 		}
 		m.popup = newMenu("Discard "+path, []menuItem{
 			{"u", "Discard unstaged changes", func() tea.Cmd {
-				return discard("Discard unstaged", "unstaged changes", m.repo.DiscardUnstaged)
+				return discard("Discard unstaged", "unstaged changes", (*git.Repo).DiscardUnstaged)
 			}},
 			{"d", "Discard all changes", func() tea.Cmd {
-				return discard("Discard all", "all changes", m.repo.Discard)
+				return discard("Discard all", "all changes", (*git.Repo).Discard)
 			}},
 		})
 		return nil, true
@@ -246,13 +246,13 @@ func (m *Model) filesKey(k string) (tea.Cmd, bool) {
 			if msg == "" {
 				return nil
 			}
-			return m.do(func() error { return m.repo.Commit(msg, false) })
+			return m.doRepo(func(r *git.Repo) error { return r.Commit(msg, false) })
 		})
 		return nil, true
 	case "A":
 		m.confirm("Amend", "Amend the last commit?", func() tea.Cmd {
 			m.popup = newCommitInput("Amend commit message", m.repo.LastCommitMessage(), func(msg string) tea.Cmd {
-				return m.do(func() error { return m.repo.Commit(msg, true) })
+				return m.doRepo(func(r *git.Repo) error { return r.Commit(msg, true) })
 			})
 			return nil
 		})
@@ -274,6 +274,11 @@ func (m *Model) filesKey(k string) (tea.Cmd, bool) {
 	case "`":
 		p.tree = !p.tree
 		return nil, true
+	case "r":
+		if ok && !isDir && f.Conflicted {
+			m.openConflictMenu(path)
+			return nil, true
+		}
 	case "Y":
 		if r, ok := m.links.files[path]; ok && !isDir {
 			return m.jumpToStep(r), true
@@ -282,8 +287,19 @@ func (m *Model) filesKey(k string) (tea.Cmd, bool) {
 	return nil, false
 }
 
+func (m *Model) openConflictMenu(path string) {
+	resolve := func(mode string) tea.Cmd {
+		return m.doRepo(func(r *git.Repo) error { return r.ResolveConflict(path, mode) })
+	}
+	m.popup = newMenu("Resolve "+path, []menuItem{
+		{"o", "Accept ours & stage", func() tea.Cmd { return resolve("ours") }},
+		{"t", "Accept theirs & stage", func() tea.Cmd { return resolve("theirs") }},
+		{"b", "Keep both & stage", func() tea.Cmd { return resolve("both") }},
+	})
+}
+
 func (m *Model) stashPrompt(untracked bool) {
 	m.popup = newInput("Stash message", "", func(msg string) tea.Cmd {
-		return m.do(func() error { return m.repo.StashPush(msg, untracked) })
+		return m.doRepo(func(r *git.Repo) error { return r.StashPush(msg, untracked) })
 	})
 }

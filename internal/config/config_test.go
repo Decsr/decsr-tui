@@ -72,6 +72,8 @@ func TestBadFiles(t *testing.T) {
 		"missing command": "customCommands:\n  - {key: X, context: files}\n",
 		"bad output":      "customCommands:\n  - {key: X, context: files, command: ls, output: tv}\n",
 		"zero refresh":    "refresh: {gitSeconds: 0}\n",
+		"bad price glob":  "pricing:\n  \"[bad\": {input_per_mtok: 1}\n",
+		"negative price":  "pricing:\n  \"claude-*\": {input_per_mtok: -1}\n",
 	}
 	for name, body := range cases {
 		if _, err := Load(write(t, body)); err == nil {
@@ -94,5 +96,16 @@ func TestTheme(t *testing.T) {
 	c, err := Load(write(t, "theme: light\n"))
 	if err != nil || c.Theme != "light" {
 		t.Fatalf("theme: %q, %v", c.Theme, err)
+	}
+}
+
+func TestPricingCacheWriteField(t *testing.T) {
+	c, err := Load(write(t, "pricing:\n  \"claude-*\": {input_per_mtok: 3, output_per_mtok: 15, cache_read_per_mtok: 0.3, cache_write_per_mtok: 3.75}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := c.Pricing["claude-*"]
+	if p.CacheWritePerMTok != 3.75 {
+		t.Fatalf("expected CacheWritePerMTok=3.75, got %v", p.CacheWritePerMTok)
 	}
 }

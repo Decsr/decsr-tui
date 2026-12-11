@@ -101,7 +101,7 @@ func (m *Model) todoStart() tea.Cmd {
 	ask = func(i int) tea.Cmd {
 		if i == len(rewords) {
 			m.todo = nil
-			return m.do(func() error { return m.rebaseWithRewords(t.base, todo, msgs) })
+			return m.doRepo(func(r *git.Repo) error { return rebaseWithRewords(r, t.base, todo, msgs) })
 		}
 		it := rewords[i]
 		m.popup = newCommitInput("Reword "+shortHash(it.Hash), it.Subject, func(msg string) tea.Cmd {
@@ -125,7 +125,7 @@ func shortHash(h string) string {
 
 // rebaseWithRewords runs the todo. RebaseInteractive has no per-commit
 // messages, so each reword becomes an edit stop where the message is amended.
-func (m *Model) rebaseWithRewords(base string, todo []git.TodoItem, msgs map[string]string) error {
+func rebaseWithRewords(repo *git.Repo, base string, todo []git.TodoItem, msgs map[string]string) error {
 	var queue []string
 	edit := append([]git.TodoItem(nil), todo...)
 	for i := range edit {
@@ -134,18 +134,18 @@ func (m *Model) rebaseWithRewords(base string, todo []git.TodoItem, msgs map[str
 			queue = append(queue, edit[i].Hash)
 		}
 	}
-	err := m.repo.RebaseInteractive(base, edit)
+	err := repo.RebaseInteractive(base, edit)
 	for _, h := range queue {
-		if m.repo.State() != git.Rebasing {
+		if repo.State() != git.Rebasing {
 			return err
 		}
-		if _, fs, _ := m.repo.Status(); anyConflict(fs) {
+		if _, fs, _ := repo.Status(); anyConflict(fs) {
 			return err
 		}
-		if e := m.repo.Commit(msgs[h], true); e != nil {
+		if e := repo.Commit(msgs[h], true); e != nil {
 			return e
 		}
-		err = m.repo.Continue()
+		err = repo.Continue()
 	}
 	return err
 }

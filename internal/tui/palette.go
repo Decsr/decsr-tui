@@ -9,6 +9,8 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Decsr/decsr-tui/internal/git"
 )
 
 type paletteEntry struct {
@@ -141,6 +143,20 @@ func (m *Model) paletteEntries() []paletteEntry {
 		add("Explorer", "Toggle hidden dotfiles", ".", func() tea.Cmd { cmd, _ := m.explorerKey("."); return cmd })
 	}
 
+	add("Branch", "Checkout / switch branch", "B", func() tea.Cmd { m.openBranchPicker(); return nil })
+	if f, path, isDir, ok := m.selFile(); ok && !isDir && f.Conflicted {
+		add("Conflict", "Resolve conflict (ours / theirs / both)", "r", func() tea.Cmd { m.openConflictMenu(path); return nil })
+	}
+	add("Git", "Pull (rebase)", "", func() tea.Cmd {
+		return m.startNetRepo("pull --rebase", func(ctx context.Context, r *git.Repo) error { return r.Pull(ctx, true) })
+	})
+	add("Git", "Push (force with lease)", "", func() tea.Cmd {
+		m.confirm("Force push", "Force push with lease?", func() tea.Cmd {
+			return m.startNetRepo("push", func(ctx context.Context, r *git.Repo) error { return r.Push(ctx, true, false) })
+		})
+		return nil
+	})
+	add("Global", "Copy selected SHA / path / branch", "y", func() tea.Cmd { m.copySelected(); return nil })
 	add("Global", "Filter list inline", "/", func() tea.Cmd { m.startInlineFilter(); return nil })
 	add("Global", "Toggle command log drawer", "@", func() tea.Cmd { m.showLog = !m.showLog; return nil })
 	add("Global", "Cycle zoom mode (Normal/Half/Full)", "+", func() tea.Cmd { m.mode = (m.mode + 1) % (modeFull + 1); return nil })
@@ -149,10 +165,10 @@ func (m *Model) paletteEntries() []paletteEntry {
 		return tea.Batch(m.loadCmd(true), m.sessionsCmd(true), m.relink())
 	})
 	add("Global", "Fetch remote", "f", func() tea.Cmd {
-		return m.startNet("fetch", func(ctx context.Context) error { return m.repo.Fetch(ctx) })
+		return m.startNetRepo("fetch", func(ctx context.Context, r *git.Repo) error { return r.Fetch(ctx) })
 	})
 	add("Global", "Pull remote", "p", func() tea.Cmd {
-		return m.startNet("pull", func(ctx context.Context) error { return m.repo.Pull(ctx, false) })
+		return m.startNetRepo("pull", func(ctx context.Context, r *git.Repo) error { return r.Pull(ctx, false) })
 	})
 	add("Global", "Push branch", "P", func() tea.Cmd { return m.push() })
 	add("Global", "Undo last git reflog action", "z", func() tea.Cmd { return m.undoRedo(false) })

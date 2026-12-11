@@ -40,6 +40,14 @@ func (r *Repo) Tags() ([]Tag, error) {
 
 // CreateTag tags ref (HEAD when empty); a non-empty message makes it annotated.
 func (r *Repo) CreateTag(name, ref, message string) error {
+	if err := validateArg("tag", name); err != nil {
+		return err
+	}
+	if ref != "" {
+		if err := validateArg("ref", ref); err != nil {
+			return err
+		}
+	}
 	args := []string{"tag"}
 	stdin := ""
 	if message != "" {
@@ -54,14 +62,31 @@ func (r *Repo) CreateTag(name, ref, message string) error {
 	return err
 }
 
-func (r *Repo) DeleteTag(name string) error { return r.write("tag", "-d", name) }
+func (r *Repo) DeleteTag(name string) error {
+	if err := validateArg("tag", name); err != nil {
+		return err
+	}
+	return r.write("tag", "-d", name)
+}
 
 func (r *Repo) PushTag(ctx context.Context, remote, name string) error {
+	if err := validateArg("remote", remote); err != nil {
+		return err
+	}
+	if err := validateArg("tag", name); err != nil {
+		return err
+	}
 	_, err := r.exec(ctx, "", true, "push", remote, "refs/tags/"+name)
 	return err
 }
 
 func (r *Repo) DeleteRemoteTag(ctx context.Context, remote, name string) error {
+	if err := validateArg("remote", remote); err != nil {
+		return err
+	}
+	if err := validateArg("tag", name); err != nil {
+		return err
+	}
 	_, err := r.exec(ctx, "", true, "push", remote, "--delete", "refs/tags/"+name)
 	return err
 }

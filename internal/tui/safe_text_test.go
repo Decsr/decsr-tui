@@ -262,7 +262,7 @@ func TestGitNamesAreShownClean(t *testing.T) {
 	check("worktree", first("worktree", m.branchItems(60)), "/tmp/"+name, 2)
 
 	m.stashes.stashes = []git.Stash{{Index: 0, Ref: "stash@{0}", Subject: name}}
-	check("stash", first("stash", m.stashItems(60)), name, 1)
+	check("stash", first("stash", m.stashItems(60)), "stash@{0}", 1)
 
 	if got := repoName(&git.Repo{Dir: "/x/" + name}); got != want {
 		t.Errorf("repoName = %q", got)

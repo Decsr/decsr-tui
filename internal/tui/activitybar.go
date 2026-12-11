@@ -47,25 +47,6 @@ func activityIcon(a activityView) string {
 	return activitySpecs[a].glyph
 }
 
-// panelForActivity maps the 6 Activity views onto panelIDs so focus, list, and
-// preview primitives treat every Activity view uniformly.
-func panelForActivity(a activityView) panelID {
-	switch a {
-	case actExplorer:
-		return pExplorer
-	case actSearch:
-		return pSearch
-	case actCompare:
-		return pCompare
-	case actAgents:
-		return pAgent
-	case actPlugins:
-		return pPlugins
-	default:
-		return pSCM
-	}
-}
-
 func activitySlotRows(h int) int {
 	if h >= int(numActivities)*2+1 {
 		return 2

@@ -78,8 +78,14 @@ bump-major:
 ## release: bump, tag, and push (usage: make release bump=patch|minor|major)
 release:
 	@if [ -z "$(bump)" ]; then echo "usage: make release bump=patch|minor|major"; exit 1; fi
+	@if [ -n "$$(git status --porcelain)" ]; then echo "error: working tree is dirty"; exit 1; fi
 	$(MAKE) bump-$(bump)
 	@V=$$(cat .Version); \
+	if ! grep -q "^## \[$$V\]" CHANGELOG.md; then \
+		echo "error: CHANGELOG.md has no '## [$$V]' section (restoring .Version)"; \
+		git checkout -- .Version; \
+		exit 1; \
+	fi; \
 	git add .Version; \
 	git commit -m "release: v$$V"; \
 	git tag "v$$V"; \

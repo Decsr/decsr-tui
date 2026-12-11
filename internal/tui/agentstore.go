@@ -2,6 +2,7 @@ package tui
 
 import (
 	"sort"
+	"sync/atomic"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -30,9 +31,8 @@ type agentStore struct {
 }
 
 // opens counts the opens of every store, for gen: a poll still in flight from
-// a store that was replaced must never match an open of the new one. It is
-// only touched on the UI goroutine.
-var opens int
+// a store that was replaced must never match an open of the new one.
+var opens atomic.Int64
 
 // newAgentStore returns an empty store over src.
 func newAgentStore(src agent.Source) *agentStore {
@@ -136,8 +136,7 @@ func (s *agentStore) sync(keep ...string) {
 	}
 	for _, x := range s.sessions {
 		if want[x.ID] && s.tracked[x.ID] == nil {
-			opens++
-			s.tracked[x.ID] = &trackedSession{tracker: s.src.Open(x), gen: opens}
+			s.tracked[x.ID] = &trackedSession{tracker: s.src.Open(x), gen: int(opens.Add(1))}
 		}
 	}
 	for id := range s.tracked {

@@ -43,6 +43,60 @@ func (r *Repo) Discard(path string) error {
 	return os.Remove(filepath.Join(r.Dir, filepath.FromSlash(path)))
 }
 
+// ResolveConflict resolves a conflicted file using "ours", "theirs", or "both"
+// (stripping conflict markers) and stages it.
+func (r *Repo) ResolveConflict(path, mode string) error {
+	if err := validateArg("path", path); err != nil {
+		return err
+	}
+	switch mode {
+	case "ours":
+		if err := r.write("checkout", "--ours", "--", path); err != nil {
+			return err
+		}
+	case "theirs":
+		if err := r.write("checkout", "--theirs", "--", path); err != nil {
+			return err
+		}
+	case "both":
+		full := filepath.Join(r.Dir, filepath.FromSlash(path))
+		data, err := os.ReadFile(full)
+		if err != nil {
+			return err
+		}
+		text := strings.ReplaceAll(string(data), "\r\n", "\n")
+		lines := strings.Split(text, "\n")
+		var kept []string
+		inBase := false
+		for _, ln := range lines {
+			switch {
+			case strings.HasPrefix(ln, "<<<<<<<"):
+				inBase = false
+			case strings.HasPrefix(ln, "|||||||"):
+				inBase = true
+			case strings.HasPrefix(ln, "======="):
+				inBase = false
+			case strings.HasPrefix(ln, ">>>>>>>"):
+				inBase = false
+			default:
+				if !inBase {
+					kept = append(kept, ln)
+				}
+			}
+		}
+		out := strings.Join(kept, "\n")
+		if strings.Contains(string(data), "\r\n") {
+			out = strings.ReplaceAll(out, "\n", "\r\n")
+		}
+		if err := os.WriteFile(full, []byte(out), 0o644); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("invalid conflict resolution mode %q", mode)
+	}
+	return r.Stage(path)
+}
+
 // ---- commit ----
 
 // Commit commits the index with msg. With amend and an empty msg the
@@ -130,7 +184,10 @@ type ChangedFile struct {
 
 // CommitFiles lists the files a commit changed.
 func (r *Repo) CommitFiles(hash string) ([]ChangedFile, error) {
-	out, err := r.read("show", "--name-status", "-z", "-M", "--format=", hash)
+	if err := validateArg("commit", hash); err != nil {
+		return nil, err
+	}
+	out, err := r.read("show", "--name-status", "-z", "-M", "--format=", hash, "--")
 	if err != nil {
 		return nil, err
 	}
@@ -202,10 +259,33 @@ func (r *Repo) Branches() ([]Branch, error) {
 	return bs, nil
 }
 
-func (r *Repo) Checkout(ref string) error { return r.write("checkout", ref) }
+func validateArg(kind, s string) error {
+	if s == "" {
+		return fmt.Errorf("git %s: empty argument", kind)
+	}
+	if strings.HasPrefix(s, "-") {
+		return fmt.Errorf("git %s: argument %q cannot start with '-'", kind, s)
+	}
+	return nil
+}
+
+func (r *Repo) Checkout(ref string) error {
+	if err := validateArg("ref", ref); err != nil {
+		return err
+	}
+	return r.write("checkout", ref)
+}
 
 // CreateBranch creates name at from (HEAD when empty), optionally switching to it.
 func (r *Repo) CreateBranch(name, from string, checkout bool) error {
+	if err := validateArg("branch", name); err != nil {
+		return err
+	}
+	if from != "" {
+		if err := validateArg("ref", from); err != nil {
+			return err
+		}
+	}
 	args := []string{"branch", name}
 	if checkout {
 		args = []string{"checkout", "-b", name}
@@ -217,6 +297,9 @@ func (r *Repo) CreateBranch(name, from string, checkout bool) error {
 }
 
 func (r *Repo) DeleteBranch(name string, force bool) error {
+	if err := validateArg("branch", name); err != nil {
+		return err
+	}
 	flag := "-d"
 	if force {
 		flag = "-D"
@@ -224,11 +307,37 @@ func (r *Repo) DeleteBranch(name string, force bool) error {
 	return r.write("branch", flag, name)
 }
 
-func (r *Repo) RenameBranch(old, new string) error { return r.write("branch", "-m", old, new) }
-func (r *Repo) Merge(ref string) error             { return r.write("merge", "--no-edit", ref) }
-func (r *Repo) RebaseOnto(ref string) error        { return r.write("rebase", ref) }
+func (r *Repo) RenameBranch(old, new string) error {
+	if err := validateArg("branch", old); err != nil {
+		return err
+	}
+	if err := validateArg("branch", new); err != nil {
+		return err
+	}
+	return r.write("branch", "-m", old, new)
+}
+
+func (r *Repo) Merge(ref string) error {
+	if err := validateArg("ref", ref); err != nil {
+		return err
+	}
+	return r.write("merge", "--no-edit", ref)
+}
+
+func (r *Repo) RebaseOnto(ref string) error {
+	if err := validateArg("ref", ref); err != nil {
+		return err
+	}
+	return r.write("rebase", ref)
+}
 
 func (r *Repo) SetUpstream(branch, upstream string) error {
+	if err := validateArg("branch", branch); err != nil {
+		return err
+	}
+	if err := validateArg("upstream", upstream); err != nil {
+		return err
+	}
 	return r.write("branch", "--set-upstream-to="+upstream, branch)
 }
 
@@ -364,6 +473,12 @@ func (r *Repo) pushRemote(branch string) (string, error) {
 
 // DeleteRemoteBranch deletes branch on remote.
 func (r *Repo) DeleteRemoteBranch(ctx context.Context, remote, branch string) error {
+	if err := validateArg("remote", remote); err != nil {
+		return err
+	}
+	if err := validateArg("branch", branch); err != nil {
+		return err
+	}
 	_, err := r.exec(ctx, "", true, "push", remote, "--delete", branch)
 	return err
 }
@@ -379,6 +494,9 @@ func (r *Repo) DiscardUnstaged(path string) error {
 
 // CommitBranches lists the branches (local and remote) that contain hash.
 func (r *Repo) CommitBranches(hash string) ([]string, error) {
+	if err := validateArg("commit", hash); err != nil {
+		return nil, err
+	}
 	out, err := r.read("branch", "-a", "--contains", hash, "--format=%(refname:short)")
 	if err != nil {
 		return nil, err
@@ -489,6 +607,9 @@ func (r *Repo) Reflog(limit int) ([]ReflogEntry, error) {
 
 // Reset moves HEAD to ref; mode is soft, mixed or hard.
 func (r *Repo) Reset(ref, mode string) error {
+	if err := validateArg("ref", ref); err != nil {
+		return err
+	}
 	switch mode {
 	case "soft", "mixed", "hard":
 		return r.write("reset", "--"+mode, ref)

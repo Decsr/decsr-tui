@@ -163,37 +163,6 @@ func TestTruncate(t *testing.T) {
 	if Truncate("hi", 0) != "" {
 		t.Error("zero width must be empty")
 	}
-	for _, w := range []int{0, 1, 2, 5, 9, 15, 30} {
-		got := TruncateMiddle("internal/tui/workspace_model.go", w)
-		if ansi.StringWidth(got) > w {
-			t.Errorf("TruncateMiddle w=%d: %q is %d wide", w, got, ansi.StringWidth(got))
-		}
-	}
-	got := TruncateMiddle("internal/tui/workspace_model.go", 15)
-	if !strings.HasPrefix(got, "inter") || !strings.HasSuffix(got, ".go") || !strings.Contains(got, "…") {
-		t.Errorf("TruncateMiddle keeps both ends: %q", got)
-	}
-	if TruncateMiddle("a/b.go", 20) != "a/b.go" {
-		t.Error("short path must stay")
-	}
-}
-
-func TestRightAlign(t *testing.T) {
-	for _, w := range widths {
-		got := RightAlign(strings.Repeat("L", 200), "right", w)
-		if ansi.StringWidth(got) > w {
-			t.Errorf("w=%d: %d wide", w, ansi.StringWidth(got))
-		}
-		if !strings.HasSuffix(got, "right") {
-			t.Errorf("w=%d: right side lost: %q", w, got)
-		}
-	}
-	if got := RightAlign("ab", "cd", 10); got != "ab      cd" {
-		t.Errorf("got %q", got)
-	}
-	if got := RightAlign("ab", strings.Repeat("r", 50), 10); ansi.StringWidth(got) != 10 {
-		t.Errorf("long right: %q", got)
-	}
 }
 
 func TestHeader(t *testing.T) {
@@ -228,101 +197,6 @@ func TestPaneLabel(t *testing.T) {
 	}
 }
 
-func TestVDividerAndJoinColumns(t *testing.T) {
-	if got := plain(VDivider(3)); got != "│\n│\n│" {
-		t.Errorf("VDivider = %q", got)
-	}
-	if VDivider(0) != "" {
-		t.Error("zero height")
-	}
-	for _, w := range widths {
-		out := JoinColumns(w,
-			Column{Width: w / 3, Body: strings.Repeat("a", 300) + "\nsecond"},
-			Column{Width: w / 3, Body: "b"},
-			Column{Width: w, Body: "c\nd\ne"})
-		if maxWidth(out) > w {
-			t.Errorf("w=%d: %d wide", w, maxWidth(out))
-		}
-		for i, l := range strings.Split(plain(out), "\n") {
-			if ansi.StringWidth(l) != w {
-				t.Errorf("w=%d row %d is %d wide", w, i, ansi.StringWidth(l))
-			}
-			if strings.Contains(l, "││") {
-				t.Errorf("double divider: %q", l)
-			}
-		}
-		if n := strings.Count(plain(out), "│"); n != 2*3 {
-			t.Errorf("w=%d: %d dividers, want 6", w, n)
-		}
-	}
-	if got := plain(JoinColumns(10, Column{Width: 4, Body: "ab"}, Column{Width: 5, Body: "cd"})); got != "ab  │ cd  " {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestCard(t *testing.T) {
-	for _, w := range widths {
-		for _, o := range []CardOpts{
-			{Title: strings.Repeat("T", 90), Meta: "16:00", Body: []string{strings.Repeat("b", 200), "short"}, Width: w},
-			{Title: "T1 Search", Meta: "16:00", Body: []string{"x"}, Width: w, Selected: true},
-			{Title: "T1 Search", Meta: strings.Repeat("m", 90), Width: w, Failed: true},
-		} {
-			c := Card(o)
-			if maxWidth(c) != w {
-				t.Errorf("w=%d: card is %d wide", w, maxWidth(c))
-			}
-			ls := strings.Split(plain(c), "\n")
-			if !strings.HasPrefix(ls[0], "╭") || !strings.HasPrefix(ls[len(ls)-1], "╰") {
-				t.Errorf("card corners: %q", ls)
-			}
-		}
-	}
-	c := plain(Card(CardOpts{Title: "T1 Parse", Meta: "done", Body: []string{"body"}, Width: 30}))
-	if first := strings.Split(c, "\n")[1]; !strings.Contains(first, "T1 Parse") || !strings.HasSuffix(first, "done │") {
-		t.Errorf("first line: %q", first)
-	}
-	if Card(CardOpts{Title: "x", Width: 3}) != "" {
-		t.Error("tiny card should be empty")
-	}
-}
-
-func TestCardVariantsDiffer(t *testing.T) {
-	lipgloss.SetHasDarkBackground(true)
-	base := CardOpts{Title: "T", Body: []string{"b"}, Width: 30}
-	sel, fail := base, base
-	sel.Selected, fail.Failed = true, true
-	a, b, c := Card(base), Card(sel), Card(fail)
-	if a == b || a == c || b == c {
-		t.Error("plain, selected and failed cards must be styled differently")
-	}
-	if !strings.Contains(c, "255;92;12") {
-		t.Errorf("failed card lacks the Fail colour: %q", c)
-	}
-	if !strings.Contains(b, "73;134;255") && !strings.Contains(b, "74;134;255") {
-		t.Errorf("selected card lacks the Accent colour: %q", b)
-	}
-}
-
-func TestListRow(t *testing.T) {
-	for _, w := range widths {
-		for _, sel := range []bool{false, true} {
-			r := ListRow(RowOpts{Left: strings.Repeat("L", 200), Right: "5m", Width: w, Selected: sel, Indent: 2})
-			if ansi.StringWidth(r) != w {
-				t.Errorf("w=%d sel=%v: %d wide", w, sel, ansi.StringWidth(r))
-			}
-			if strings.HasPrefix(plain(r), "▌") != sel {
-				t.Errorf("w=%d: cursor mismatch sel=%v: %q", w, sel, plain(r))
-			}
-		}
-	}
-	if got := plain(ListRow(RowOpts{Left: "a", Right: "b", Width: 10, Indent: 1})); got != "  a      b" {
-		t.Errorf("got %q", got)
-	}
-	if ansi.StringWidth(ListRow(RowOpts{Left: "abc", Right: "def", Width: 2, Indent: 5})) > 2 {
-		t.Error("tiny row")
-	}
-}
-
 func TestHintBar(t *testing.T) {
 	hints := []Hint{{"Enter", "send"}, {"Esc", "close"}, {"Tab", "focus"}, {"?", "help"}}
 	full := plain(HintBar(hints, 200))
@@ -340,24 +214,6 @@ func TestHintBar(t *testing.T) {
 	}
 	if HintBar(nil, 20) != "" {
 		t.Error("no hints")
-	}
-}
-
-func TestInputBox(t *testing.T) {
-	for _, w := range widths {
-		for _, f := range []bool{false, true} {
-			b := InputBox("typed text", "Type a task", w, f, "shared  opencode")
-			if maxWidth(b) != w {
-				t.Errorf("w=%d: %d wide", w, maxWidth(b))
-			}
-		}
-	}
-	empty := plain(InputBox("   ", "Type a task", 40, true, ""))
-	if !strings.Contains(empty, "Type a task") {
-		t.Errorf("placeholder missing: %q", empty)
-	}
-	if got := plain(InputBox("hello", "Type a task", 40, true, "chips")); strings.Contains(got, "Type a task") || !strings.Contains(got, "hello") || !strings.Contains(got, "chips") {
-		t.Errorf("filled box: %q", got)
 	}
 }
 
@@ -421,39 +277,5 @@ func TestStatus(t *testing.T) {
 	}
 	if g, w, _ := Status("mystery"); g == "" || w != "mystery" {
 		t.Errorf("unknown kind: %q %q", g, w)
-	}
-}
-
-func TestChip(t *testing.T) {
-	if got := plain(Chip("shared")); got != "[shared]" {
-		t.Errorf("chip = %q", got)
-	}
-}
-
-func TestJoinColumnsKeepsGutterAroundDivider(t *testing.T) {
-	out := plain(JoinColumns(30,
-		Column{Width: 10, Body: strings.Repeat("a", 40)},
-		Column{Width: 10, Body: strings.Repeat("b", 40)},
-		Column{Width: 9, Body: strings.Repeat("c", 40)}))
-	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "a│") || strings.Contains(l, "│b") || strings.Contains(l, "b│") || strings.Contains(l, "│c") {
-			t.Errorf("text touches a divider: %q", l)
-		}
-		if ansi.StringWidth(l) != 30 {
-			t.Errorf("row is %d wide", ansi.StringWidth(l))
-		}
-	}
-}
-
-func TestWithDarkPinsAndRestores(t *testing.T) {
-	Apply(ThemeLight, nil)
-	t.Cleanup(func() { Apply(ThemeDark, nil) })
-	inside := false
-	WithDark(func() string { inside = IsDark(); return "" })
-	if !inside {
-		t.Fatal("WithDark did not pin the dark theme")
-	}
-	if IsDark() {
-		t.Fatal("WithDark did not restore the light theme")
 	}
 }

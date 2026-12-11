@@ -59,14 +59,14 @@ func (m *Model) worktreesKey(k string) (tea.Cmd, bool) {
 			}
 			m.popup = newInput("Branch (empty: let git pick)", "", func(branch string) tea.Cmd {
 				if branch == "" {
-					return m.do(func() error { return m.repo.AddWorktree(path, "", false) })
+					return m.doRepo(func(r *git.Repo) error { return r.AddWorktree(path, "", false) })
 				}
 				m.popup = newMenu("Branch "+branch, []menuItem{
 					{"c", "Create it", func() tea.Cmd {
-						return m.do(func() error { return m.repo.AddWorktree(path, branch, true) })
+						return m.doRepo(func(r *git.Repo) error { return r.AddWorktree(path, branch, true) })
 					}},
 					{"e", "Use the existing branch", func() tea.Cmd {
-						return m.do(func() error { return m.repo.AddWorktree(path, branch, false) })
+						return m.doRepo(func(r *git.Repo) error { return r.AddWorktree(path, branch, false) })
 					}},
 				})
 				return nil
@@ -75,7 +75,7 @@ func (m *Model) worktreesKey(k string) (tea.Cmd, bool) {
 		})
 		return nil, true
 	case "p":
-		return m.do(m.repo.PruneWorktrees), true
+		return m.doRepo(func(r *git.Repo) error { return r.PruneWorktrees() }), true
 	}
 	w, ok := m.selWorktree()
 	if !ok {
@@ -87,8 +87,9 @@ func (m *Model) worktreesKey(k string) (tea.Cmd, bool) {
 		return nil, true
 	case "d":
 		m.confirm("Remove worktree", "Remove worktree "+w.Path+"?", func() tea.Cmd {
+			repo := m.repo
 			return func() tea.Msg {
-				err := m.repo.RemoveWorktree(w.Path, false)
+				err := repo.RemoveWorktree(w.Path, false)
 				if err != nil && strings.Contains(err.Error(), "--force") {
 					return forceWorktreeMsg{w.Path}
 				}

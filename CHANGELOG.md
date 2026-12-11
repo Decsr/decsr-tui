@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- VS Code Right-Sidebar layout with collapsible sidebar (`Ctrl+B`) and 6 Activity Bar views (`1 Explorer`, `2 Search`, `3 Source Control`, `4 Compare`, `5 Agents`, `6 Plugins`).
+- Antigravity CLI (`agy`) read-only watcher (`conversation_summaries.db` + `brain/*/transcript.jsonl`).
+- `--dock` Flight Deck mode and `--session-file` live session tracking flag.
+- Fuzzy Command Palette (`Ctrl+P` / `:`), global fuzzy branch checkout picker (`B`), fuzzy Compare ref picker (`b` / `t`), and `galaxy` theme.
+- Conflict resolution menu (`r` on conflicted files: ours / theirs / both), Pull (`--rebase`) & Push (`--force-with-lease`) palette commands, Search case/regex toggles (`c` / `r`) & line-aware `$EDITOR` opening, clipboard copy (`y`), commit log pagination, and `pricing` validation + `cache_write_per_mtok`.
+
+### Fixed & Improved
+- Git wrapper argument validation (`--` and leading `-` guards), `BuildPatch` hunk start ranges, and `git grep -n -z` streaming search.
+- Worktree-switch isolation for background async results, atomic agent store generation counter, persistent read-only SQLite handles in `agy`/`opencode`, and gated TUI sync on frame/motion ticks.
+- Help popup scrolling, `Ctrl+C` immediate exit inside popups, stash keying by ref, `MM` file section stability, and MCP URL fragment/header redaction.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

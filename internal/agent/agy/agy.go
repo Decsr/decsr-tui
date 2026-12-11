@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go driver, used read-only
@@ -25,7 +26,11 @@ import (
 
 const liveWindow = 15 * time.Second
 
-type source struct{ root string }
+type source struct {
+	root string
+	mu   sync.Mutex
+	db   *sql.DB
+}
 
 // New reads from $AGY_DATA_DIR or ~/.gemini/antigravity-cli.
 func New() agent.Source {
@@ -48,16 +53,25 @@ func (s *source) transcriptPath(id string) string {
 	return filepath.Join(s.root, "brain", id, ".system_generated", "logs", "transcript.jsonl")
 }
 
-func openRO(path string) (*sql.DB, error) {
-	u := "file:" + filepath.ToSlash(path)
-	if !strings.HasPrefix(filepath.ToSlash(path), "/") {
-		u = "file:/" + filepath.ToSlash(path)
+func (s *source) getDB() (*sql.DB, error) {
+	dbPath := s.dbPath()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !agent.IsRegularFile(dbPath) {
+		if s.db != nil {
+			_ = s.db.Close()
+			s.db = nil
+		}
+		return nil, nil
 	}
-	q := url.Values{}
-	q.Add("mode", "ro")
-	q.Add("_pragma", "query_only(1)")
-	q.Add("_pragma", "busy_timeout(2000)")
-	return sql.Open("sqlite", u+"?"+q.Encode())
+	if s.db == nil {
+		db, err := agent.OpenSQLiteRO(dbPath)
+		if err != nil {
+			return nil, err
+		}
+		s.db = db
+	}
+	return s.db, nil
 }
 
 type summaryRow struct {
@@ -73,15 +87,10 @@ type summaryRow struct {
 }
 
 func (s *source) querySummaries(where string, args ...any) ([]summaryRow, error) {
-	dbPath := s.dbPath()
-	if st, err := os.Stat(dbPath); err != nil || st.IsDir() {
-		return nil, nil
-	}
-	db, err := openRO(dbPath)
-	if err != nil {
+	db, err := s.getDB()
+	if err != nil || db == nil {
 		return nil, err
 	}
-	defer db.Close()
 
 	const sel = `SELECT conversation_id, COALESCE(title,''), COALESCE(workspace_uris,''),
 		COALESCE(status,''), COALESCE(not_fully_idle,0), COALESCE(killed,0), COALESCE(parent_conversation_id,''),
@@ -351,7 +360,11 @@ func uriToPath(raw string) string {
 	if err != nil {
 		return strings.TrimPrefix(raw, "file://")
 	}
-	return filepath.FromSlash(u.Path)
+	p := u.Path
+	if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
+		p = p[1:]
+	}
+	return filepath.FromSlash(p)
 }
 
 func parseTime(s string) time.Time {

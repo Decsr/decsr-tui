@@ -294,15 +294,30 @@ func (m *Model) selectSCMChild(p panelID, childKey string) {
 	m.scm.collapsed[sec] = false
 	if p == pFiles {
 		staged, unstaged := m.scmFileGroups()
+		preferChanges := false
+		if curMeta, ok := m.scm.meta[m.scm.list.key]; ok && curMeta.panel == pFiles && curMeta.childKey == childKey && curMeta.sec == secChanges {
+			preferChanges = true
+		}
 		found := false
-		for _, f := range staged {
-			if f.Path == childKey {
-				sec = secStaged
-				found = true
-				break
+		if preferChanges {
+			for _, f := range unstaged {
+				if f.Path == childKey {
+					sec = secChanges
+					found = true
+					break
+				}
 			}
 		}
 		if !found {
+			for _, f := range staged {
+				if f.Path == childKey {
+					sec = secStaged
+					found = true
+					break
+				}
+			}
+		}
+		if !found && !preferChanges {
 			for _, f := range unstaged {
 				if f.Path == childKey {
 					sec = secChanges

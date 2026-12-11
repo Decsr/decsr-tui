@@ -17,7 +17,21 @@ import (
 	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/config"
 	"github.com/Decsr/decsr-tui/internal/plugins"
+	"github.com/Decsr/decsr-tui/internal/ui"
 )
+
+func (m *Model) noticeLine() string {
+	n, ok := m.activeNotice()
+	if !ok {
+		return ""
+	}
+	text := truncateOneLine(n.text, max(m.w-6, 4))
+	if m.now().Sub(n.at) >= noticeFade {
+		g, _ := ui.ResultGlyph(n.kind)
+		return "  " + sDim.Render(g+" "+text)
+	}
+	return "  " + ui.ResultLine(n.kind, text)
+}
 
 // ---- fakes and helpers ----
 
@@ -866,7 +880,7 @@ func TestHeaderAndStatusFit(t *testing.T) {
 	press(m, pk(pAgent))
 	for _, w := range []int{12, 20, 30, 40, 60, 120} {
 		pump(m, tea.WindowSizeMsg{Width: w, Height: 30})
-		for name, l := range map[string]string{"header": m.headerLine(), "status": m.statusLine(), "hints": m.hints(w)} {
+		for name, l := range map[string]string{"header": m.headerLine(), "hints": m.hints(w)} {
 			if lipgloss.Width(l) > w {
 				t.Errorf("%s at %d: width %d %q", name, w, lipgloss.Width(l), l)
 			}

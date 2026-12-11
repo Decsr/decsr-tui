@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Decsr/decsr-tui/internal/git"
 )
 
 type binding struct{ key, desc string }
@@ -54,6 +56,8 @@ var globalBindings = []binding{
 	{"+ / _", "cycle zoom (Normal / Half / Full)"},
 	{"@", "toggle command log drawer"},
 	{"ctrl+d / u", "scroll Left Preview"},
+	{"B", "checkout / switch branch"},
+	{"y", "copy SHA / path / branch"},
 	{"f / p / P", "fetch / pull / push"},
 	{"z / Z", "undo / redo (reflog)"},
 	{"R", "refresh"},
@@ -86,7 +90,7 @@ func (m *Model) bindings() []binding {
 	case pExplorer:
 		return []binding{{"enter", "fold/preview"}, {".", "hidden files"}, {"e", "edit"}, {"/", "filter"}}
 	case pSearch:
-		return []binding{{"/", "edit query"}, {"enter", "focus preview"}, {"e", "edit"}}
+		return []binding{{"/", "edit query"}, {"c", "case"}, {"r", "regex"}, {"enter", "focus preview"}, {"e", "edit"}}
 	case pCompare:
 		return []binding{{"b", "base ref"}, {"t", "target ref"}, {"s", "swap"}, {"enter", "focus diff"}}
 	case pPlugins:
@@ -106,8 +110,10 @@ func (m *Model) bindings() []binding {
 	case pFiles:
 		bs := []binding{{" ", "stage/unstage"}, {"a", "stage/unstage all"}, {"d", "discard"}, {"enter", "staging view"},
 			{"c", "commit"}, {"A", "amend"}, {"s", "stash"}, {"S", "stash options"}, {"e", "edit"}, {"`", "tree/flat"}}
-		if _, path, isDir, ok := m.selFile(); ok && !isDir {
-			if _, marked := m.links.files[path]; marked {
+		if f, path, isDir, ok := m.selFile(); ok && !isDir {
+			if f.Conflicted {
+				bs = withSecond(bs, binding{"r", "resolve conflict"})
+			} else if _, marked := m.links.files[path]; marked {
 				bs = withSecond(bs, binding{"Y", "agent step"})
 			}
 		}
@@ -188,9 +194,6 @@ func (m *Model) bindings() []binding {
 
 // key routes a key press.
 func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
-	if m.popup != nil {
-		return m.popupKey(msg)
-	}
 	k := keyStr(msg)
 	if k == "ctrl+c" {
 		if m.net != nil {
@@ -198,6 +201,9 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 		m.quit = true
 		return nil
+	}
+	if m.popup != nil {
+		return m.popupKey(msg)
 	}
 	if k == "ctrl+b" {
 		m.sidebarOpen = !m.sidebarOpen
@@ -278,6 +284,12 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		case "@":
 			m.showLog = !m.showLog
 			return nil
+		case "B":
+			m.openBranchPicker()
+			return nil
+		case "y":
+			m.copySelected()
+			return nil
 		}
 		return m.scrollKey(k)
 	}
@@ -312,7 +324,7 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 	if k == "left" || k == "h" {
-		if cmd := m.navLeft(); cmd != nil {
+		if cmd, handled := m.navLeft(); handled {
 			return cmd
 		}
 		if m.branches.drill == nil && m.commits.sub == nil && m.agents.drill == nil {
@@ -350,27 +362,27 @@ func (m *Model) inlineFilterKey(msg tea.KeyMsg, k string) tea.Cmd {
 	return nil
 }
 
-func (m *Model) navLeft() tea.Cmd {
+func (m *Model) navLeft() (tea.Cmd, bool) {
 	switch m.effectiveFocus() {
 	case pBranches:
 		if m.branches.drill != nil {
 			if cmd, ok := m.branchDrillKey("esc"); ok {
-				return cmd
+				return cmd, true
 			}
 		}
 	case pCommits:
 		if m.commits.sub != nil {
 			m.commits.sub = nil
-			return nil
+			return nil, true
 		}
 	case pAgent:
 		if m.agents.drill != nil {
 			if cmd, ok := m.drillKey("esc"); ok {
-				return cmd
+				return cmd, true
 			}
 		}
 	}
-	return nil
+	return nil, false
 }
 
 func (m *Model) panelKey(k string) (tea.Cmd, bool) {
@@ -410,10 +422,14 @@ func (m *Model) globalKey(k string) tea.Cmd {
 		return m.undoRedo(false)
 	case "Z":
 		return m.undoRedo(true)
+	case "B":
+		m.openBranchPicker()
+	case "y":
+		m.copySelected()
 	case "f":
-		return m.startNet("fetch", func(ctx context.Context) error { return m.repo.Fetch(ctx) })
+		return m.startNetRepo("fetch", func(ctx context.Context, r *git.Repo) error { return r.Fetch(ctx) })
 	case "p":
-		return m.startNet("pull", func(ctx context.Context) error { return m.repo.Pull(ctx, false) })
+		return m.startNetRepo("pull", func(ctx context.Context, r *git.Repo) error { return r.Pull(ctx, false) })
 	case "P":
 		return m.push()
 	case "R":
@@ -451,11 +467,11 @@ func (m *Model) undoRedo(redo bool) tea.Cmd {
 		}
 	}
 	m.confirm(name, fmt.Sprintf("%s: %s\n(reverts %s)", name, what, target.Desc), func() tea.Cmd {
-		return m.do(func() error {
+		return m.doRepo(func(r *git.Repo) error {
 			if redo {
-				return m.repo.Redo()
+				return r.Redo()
 			}
-			return m.repo.Undo()
+			return r.Undo()
 		})
 	})
 	return nil
@@ -464,17 +480,17 @@ func (m *Model) undoRedo(redo bool) tea.Cmd {
 func (m *Model) push() tea.Cmd {
 	if m.head.Upstream == "" && !m.head.Detached {
 		m.confirm("No upstream", fmt.Sprintf("Branch %q has no upstream.\nPush and set upstream to origin/%s?", m.head.Branch, m.head.Branch), func() tea.Cmd {
-			return m.startNet("push", func(ctx context.Context) error { return m.repo.Push(ctx, false, true) })
+			return m.startNetRepo("push", func(ctx context.Context, r *git.Repo) error { return r.Push(ctx, false, true) })
 		})
 		return nil
 	}
-	return m.startNet("push", func(ctx context.Context) error { return m.repo.Push(ctx, false, false) })
+	return m.startNetRepo("push", func(ctx context.Context, r *git.Repo) error { return r.Push(ctx, false, false) })
 }
 
 func (m *Model) stateMenu() {
 	name := strings.ToUpper(m.state.String())
 	m.popup = newMenu(name, []menuItem{
-		{"c", "Continue", func() tea.Cmd { return m.do(m.repo.Continue) }},
-		{"a", "Abort", func() tea.Cmd { return m.do(m.repo.Abort) }},
+		{"c", "Continue", func() tea.Cmd { return m.doRepo(func(r *git.Repo) error { return r.Continue() }) }},
+		{"a", "Abort", func() tea.Cmd { return m.doRepo(func(r *git.Repo) error { return r.Abort() }) }},
 	})
 }

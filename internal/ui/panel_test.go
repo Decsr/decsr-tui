@@ -130,91 +130,6 @@ func TestPanelScrollWindow(t *testing.T) {
 	}
 }
 
-func TestPanelStateKeys(t *testing.T) {
-	var s PanelState
-	for _, k := range []string{"tab", "tab", "tab"} {
-		if !s.Key(k, 3) {
-			t.Fatalf("%s not handled", k)
-		}
-	}
-	if s.Tab != 0 {
-		t.Errorf("tab wraps: %d", s.Tab)
-	}
-	s.Key("shift+tab", 3)
-	if s.Tab != 2 {
-		t.Errorf("shift+tab wraps back: %d", s.Tab)
-	}
-	s.Key("left", 3)
-	s.Key("right", 3)
-	if s.Tab != 2 {
-		t.Errorf("left then right: %d", s.Tab)
-	}
-	s.Key("down", 3)
-	s.Key("down", 3)
-	s.Key("up", 3)
-	if s.Scroll != 1 {
-		t.Errorf("scroll: %d", s.Scroll)
-	}
-	s.Key("tab", 3)
-	if s.Scroll != 0 {
-		t.Error("switching tabs resets the scroll")
-	}
-	if s.Key("tab", 0) || s.Key("x", 3) {
-		t.Error("no tabs or an unknown key must not be handled")
-	}
-	s.TypeFilter("ab")
-	s.BackspaceFilter()
-	if s.Filter != "a" {
-		t.Errorf("filter %q", s.Filter)
-	}
-}
-
-func TestTableAlignsAndFormats(t *testing.T) {
-	rows := [][]string{{"coder", "claude", Num(12345), Money(0.42)}, {"qa", "dsh", Num(7), Money(-1)}}
-	out := Table(TableOpts{Cols: []Col{{Title: "Role"}, {Title: "Agent"}, {Title: "Tokens", Align: Right}, {Title: "Cost", Align: Right}}, Rows: rows, Header: GroupUsage})
-	p := make([]string, len(out))
-	for i, l := range out {
-		p[i] = plain(l)
-	}
-	want := []string{
-		"Role   Agent   Tokens   Cost",
-		"coder  claude  12,345  $0.42",
-		"qa     dsh          7      –",
-	}
-	for i := range want {
-		if p[i] != want[i] {
-			t.Errorf("row %d:\n got %q\nwant %q", i, p[i], want[i])
-		}
-	}
-	if !strings.Contains(out[0], "\x1b[") {
-		t.Error("header has no colour")
-	}
-}
-
-func TestTableShrinksTheWidestLeftColumn(t *testing.T) {
-	out := Table(TableOpts{Cols: []Col{{Title: "Name"}, {Title: "N", Align: Right}},
-		Rows: [][]string{{strings.Repeat("a", 50), "1"}}, Width: 30})
-	for _, l := range out {
-		if w := ansi.StringWidth(l); w > 30 {
-			t.Errorf("line of %d cells: %q", w, plain(l))
-		}
-	}
-	if !strings.Contains(plain(out[1]), "…") {
-		t.Errorf("a cut cell ends in an ellipsis: %q", plain(out[1]))
-	}
-}
-
-func TestNumAndMoney(t *testing.T) {
-	for in, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", 1234567: "1,234,567", -4500: "-4,500"} {
-		if got := Num(in); got != want {
-			t.Errorf("Num(%d) = %q, want %q", in, got, want)
-		}
-	}
-	if Money(0.4) != "$0.40" || Money(12) != "$12.00" || Money(-1) != "–" || Money(0) != "$0.00" {
-		t.Errorf("Money: %s %s %s %s", Money(0.4), Money(12), Money(-1), Money(0))
-	}
-}
-
 func TestMeter(t *testing.T) {
 	if got := plain(Meter(0.7, 10)); got != "███████░░░ 70%" {
 		t.Errorf("Meter(0.7) = %q", got)
@@ -245,18 +160,6 @@ func TestMeterColorGradient(t *testing.T) {
 	}
 }
 
-func TestSparkline(t *testing.T) {
-	if got := plain(Sparkline([]float64{0, 1, 4, 8, 2})); got != "▁▂▅█▃" {
-		t.Errorf("Sparkline = %q", got)
-	}
-	if got := plain(Sparkline([]float64{0, 0})); got != "▁▁" {
-		t.Errorf("all zero: %q", got)
-	}
-	if Sparkline(nil) != "" {
-		t.Error("no values, no glyphs")
-	}
-}
-
 func TestResultLine(t *testing.T) {
 	for kind, glyph := range map[string]string{ResultOK: "✓", ResultError: "✗", ResultWarn: "⚠", ResultInfo: "›", "other": "›"} {
 		if got := plain(ResultLine(kind, "text")); got != glyph+" text" {
@@ -272,8 +175,7 @@ func TestNoColorOutputIsPlain(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.Ascii)
 	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
-	outs := []string{Panel(samplePanel(80, 120, 40)), Meter(0.5, 10), Sparkline([]float64{1, 2}), ResultLine(ResultError, "x"),
-		strings.Join(Table(TableOpts{Cols: []Col{{Title: "A"}}, Rows: [][]string{{"1"}}, Header: GroupUsage}), "\n")}
+	outs := []string{Panel(samplePanel(80, 120, 40)), Meter(0.5, 10), ResultLine(ResultError, "x")}
 	for _, o := range outs {
 		if strings.Contains(o, "\x1b") {
 			t.Errorf("NO_COLOR output has escapes: %q", o)

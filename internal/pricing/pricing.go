@@ -5,6 +5,7 @@ package pricing
 
 import (
 	"path"
+	"strings"
 
 	"github.com/Decsr/decsr-tui/internal/config"
 )
@@ -25,9 +26,17 @@ func Lookup(cfg config.Config, model string) (config.ModelPrice, bool) {
 	if p, ok := cfg.Pricing[model]; ok {
 		return p, true
 	}
+	short := model
+	if i := strings.LastIndex(model, "/"); i >= 0 {
+		short = model[i+1:]
+	}
 	best, found := "", false
 	for key := range cfg.Pricing {
-		if ok, err := path.Match(key, model); err != nil || !ok {
+		ok, err := path.Match(key, model)
+		if (err != nil || !ok) && short != model && !strings.Contains(key, "/") {
+			ok, err = path.Match(key, short)
+		}
+		if err != nil || !ok {
 			continue
 		}
 		if !found || len(key) > len(best) || (len(key) == len(best) && key < best) {
@@ -45,6 +54,12 @@ func Lookup(cfg config.Config, model string) (config.ModelPrice, bool) {
 // billed at the cache price when one is configured, else at the input price.
 // known is false when no price is configured for the model.
 func Cost(cfg config.Config, runner, model string, in, cached, out int64) (usd float64, known bool) {
+	return CostWithCacheWrite(cfg, runner, model, in, cached, 0, out)
+}
+
+// CostWithCacheWrite is like Cost, additionally billing cacheWrite tokens at
+// CacheWritePerMTok when configured (> 0) else at InputPerMTok.
+func CostWithCacheWrite(cfg config.Config, runner, model string, in, cached, cacheWrite, out int64) (usd float64, known bool) {
 	if IsLocal(runner) {
 		return 0, true
 	}
@@ -56,5 +71,9 @@ func Cost(cfg config.Config, runner, model string, in, cached, out int64) (usd f
 	if cp == 0 {
 		cp = p.InputPerMTok
 	}
-	return (float64(in)*p.InputPerMTok + float64(cached)*cp + float64(out)*p.OutputPerMTok) / 1e6, true
+	wp := p.CacheWritePerMTok
+	if wp == 0 {
+		wp = p.InputPerMTok
+	}
+	return (float64(in)*p.InputPerMTok + float64(cached)*cp + float64(cacheWrite)*wp + float64(out)*p.OutputPerMTok) / 1e6, true
 }

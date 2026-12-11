@@ -15,16 +15,19 @@ import (
 )
 
 type searchPanel struct {
-	input   textinput.Model
-	typing  bool
-	hits    []git.SearchHit
-	query   string
-	errText string
-	seq     int
-	list    list
+	input      textinput.Model
+	typing     bool
+	ignoreCase bool
+	regex      bool
+	hits       []git.SearchHit
+	query      string
+	errText    string
+	seq        int
+	list       list
 }
 
 type searchMsg struct {
+	dir   string
 	seq   int
 	query string
 	hits  []git.SearchHit
@@ -51,14 +54,15 @@ func (m *Model) runSearchCmd(query string) tea.Cmd {
 		return nil
 	}
 	repo := m.repo
+	opts := git.GrepOpts{IgnoreCase: p.ignoreCase, Regex: p.regex}
 	return func() tea.Msg {
-		hits, err := repo.Grep(q, 200)
-		return searchMsg{seq: seq, query: q, hits: hits, err: err}
+		hits, err := repo.GrepWithOpts(q, 200, opts)
+		return searchMsg{dir: repo.Dir, seq: seq, query: q, hits: hits, err: err}
 	}
 }
 
 func (m *Model) applySearch(msg searchMsg) {
-	if msg.seq != m.search.seq {
+	if (msg.dir != "" && msg.dir != m.repo.Dir) || msg.seq != m.search.seq {
 		return
 	}
 	if msg.err != nil {
@@ -124,6 +128,10 @@ func (m *Model) searchMsgKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		if val == "" || len([]rune(val)) >= 2 {
 			return m.runSearchCmd(val), true
 		}
+		p.seq++
+		p.query = val
+		p.hits = nil
+		p.errText = ""
 		return nil, true
 	}
 
@@ -143,9 +151,25 @@ func (m *Model) searchMsgKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 			p.input.Focus()
 		}
 		return nil, true
+	case "c":
+		p.ignoreCase = !p.ignoreCase
+		mode := "case-sensitive"
+		if p.ignoreCase {
+			mode = "case-insensitive"
+		}
+		m.say(ui.ResultInfo, "Search: "+mode)
+		return m.runSearchCmd(p.input.Value()), true
+	case "r":
+		p.regex = !p.regex
+		mode := "literal"
+		if p.regex {
+			mode = "regex"
+		}
+		m.say(ui.ResultInfo, "Search: "+mode)
+		return m.runSearchCmd(p.input.Value()), true
 	case "e":
 		if h, ok := m.selSearchHit(); ok {
-			return m.editorCmd(h.Path), true
+			return m.editorCmdAtLine(h.Path, h.Line), true
 		}
 		return nil, true
 	}

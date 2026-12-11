@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Decsr/decsr-tui/internal/git"
@@ -22,6 +24,7 @@ type comparePanel struct {
 }
 
 type compareFilesMsg struct {
+	dir          string
 	seq          int
 	base, target string
 	files        []git.ChangedFile
@@ -67,12 +70,12 @@ func (m *Model) reloadCompare() tea.Cmd {
 	base, target, repo := p.base, p.target, m.repo
 	return func() tea.Msg {
 		files, err := repo.DiffRangeFiles(base, target)
-		return compareFilesMsg{seq: seq, base: base, target: target, files: files, err: err}
+		return compareFilesMsg{dir: repo.Dir, seq: seq, base: base, target: target, files: files, err: err}
 	}
 }
 
 func (m *Model) applyCompareFiles(msg compareFilesMsg) {
-	if msg.seq != m.compare.seq {
+	if (msg.dir != "" && msg.dir != m.repo.Dir) || msg.seq != m.compare.seq {
 		return
 	}
 	m.compare.loading = false
@@ -117,51 +120,82 @@ func (m *Model) selCompareFile() (git.ChangedFile, bool) {
 	return git.ChangedFile{}, false
 }
 
-func (m *Model) compareCandidates(includeWorking bool) []string {
-	var refs []string
-	seen := map[string]bool{}
-	add := func(r string) {
-		if r != "" && !seen[r] {
-			seen[r] = true
-			refs = append(refs, r)
-		}
+func (m *Model) applyCompareRef(isTarget bool, ref string) tea.Cmd {
+	if ref == "" {
+		return nil
 	}
-	if includeWorking {
-		add("WORKING")
+	if isTarget {
+		m.compare.target = ref
+	} else {
+		m.compare.base = ref
 	}
-	add("HEAD")
-	if len(m.commits.commits) > 1 {
-		add("HEAD~1")
-	}
-	for _, b := range m.branches.all {
-		add(b.Name)
-	}
-	for _, t := range m.tags {
-		add(t.Name)
-	}
-	return refs
+	m.compare.loaded = false
+	return m.reloadCompare()
 }
 
 func (m *Model) pickCompareRef(isTarget bool) {
-	refs := m.compareCandidates(isTarget)
-	var items []menuItem
-	for _, r := range refs {
-		ref := r
-		items = append(items, menuItem{label: ref, fn: func() tea.Cmd {
-			if isTarget {
-				m.compare.target = ref
-			} else {
-				m.compare.base = ref
-			}
-			m.compare.loaded = false
-			return m.reloadCompare()
-		}})
+	var entries []paletteEntry
+	seen := map[string]bool{}
+	add := func(cat, ref string) {
+		if ref == "" || seen[ref] {
+			return
+		}
+		seen[ref] = true
+		entries = append(entries, paletteEntry{
+			category: cat,
+			label:    oneLine(sanitizeText(ref)),
+			fn:       func() tea.Cmd { return m.applyCompareRef(isTarget, ref) },
+		})
+	}
+	if isTarget {
+		add("Special", "WORKING")
+	}
+	add("Special", "HEAD")
+	if len(m.commits.commits) > 1 {
+		add("Special", "HEAD~1")
+	}
+	for _, b := range m.branches.all {
+		if strings.HasSuffix(b.Name, "/HEAD") {
+			continue
+		}
+		cat := "Local"
+		if b.Remote {
+			cat = "Remote"
+		}
+		add(cat, b.Name)
+	}
+	for _, t := range m.tags {
+		add("Tag", t.Name)
 	}
 	title := "Compare: Pick Base Ref"
+	cur := m.compare.base
 	if isTarget {
 		title = "Compare: Pick Target Ref"
+		cur = m.compare.target
 	}
-	m.popup = newMenu(title, items)
+	entries = append(entries, paletteEntry{
+		category: "Custom",
+		label:    "+ Enter custom ref/commit...",
+		key:      "e",
+		fn: func() tea.Cmd {
+			m.popup = newInput(title, cur, func(ref string) tea.Cmd {
+				return m.applyCompareRef(isTarget, ref)
+			})
+			return nil
+		},
+	})
+	in := textinput.New()
+	in.Prompt = ""
+	in.Placeholder = "Filter refs or enter commit..."
+	in.Cursor.SetMode(cursor.CursorStatic)
+	in.Focus()
+	m.popup = &popup{
+		kind:     pkPalette,
+		title:    title,
+		in:       in,
+		palette:  entries,
+		filtered: entries,
+	}
 }
 
 func (m *Model) compareKey(k string) (tea.Cmd, bool) {
@@ -207,7 +241,7 @@ func (m *Model) wantCompare() want {
 		}
 		return want{ident: fmt.Sprintf("cmp:%s:%s:empty", p.base, p.target), title: "Compare", secs: []section{{quiet: true, text: msg}}}
 	}
-	base, target, path := p.base, p.target, cf.Path
+	base, target, path, repo := p.base, p.target, cf.Path, m.repo
 	ident := fmt.Sprintf("cmp:%s:%s:%s", base, target, path)
 	ver := fmt.Sprintf("%d:%v", m.gen, ui.NoColor())
 	return want{
@@ -215,7 +249,7 @@ func (m *Model) wantCompare() want {
 		ver:   ver,
 		title: fmt.Sprintf("%s (%s ⇄ %s)", path, base, target),
 		load: func() []section {
-			d, err := m.repo.DiffRangeFile(base, target, path)
+			d, err := repo.DiffRangeFile(base, target, path)
 			if err != nil {
 				return []section{{text: err.Error()}}
 			}

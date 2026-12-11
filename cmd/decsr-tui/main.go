@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -19,7 +20,17 @@ import (
 )
 
 // version is set at release time with -ldflags "-X main.version=...".
-var version = "0.5.0"
+var version = ""
+
+func resolveVersion() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return "dev"
+}
 
 // sources builds the agent source from the runners the config enables.
 func sources(names []string) agent.Source {
@@ -49,7 +60,7 @@ func main() {
 	}
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("decsr-tui", version)
+		fmt.Println("decsr-tui", resolveVersion())
 		return
 	}
 	dir := "."

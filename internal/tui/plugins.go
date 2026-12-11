@@ -38,6 +38,7 @@ type pluginsPanel struct {
 }
 
 type pluginsMsg struct {
+	dir  string
 	snap plugins.Snapshot
 }
 
@@ -61,13 +62,16 @@ func (m *Model) ensurePlugins() tea.Cmd {
 		return nil
 	}
 	p.loading = true
-	src := m.pluginSources()
+	src, dir := m.pluginSources(), m.repo.Dir
 	return func() tea.Msg {
-		return pluginsMsg{snap: plugins.Discover(src)}
+		return pluginsMsg{dir: dir, snap: plugins.Discover(src)}
 	}
 }
 
 func (m *Model) applyPlugins(msg pluginsMsg) {
+	if msg.dir != "" && msg.dir != m.repo.Dir {
+		return
+	}
 	m.plugins.loading = false
 	m.plugins.loaded = true
 	m.plugins.snap = msg.snap

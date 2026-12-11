@@ -28,15 +28,6 @@ const (
 	modeFull
 )
 
-// sideKind is how the side panels are drawn.
-type sideKind int
-
-const (
-	sideShared sideKind = iota // retained for compatibility
-	sideCollapsed
-	sideStrip
-)
-
 const (
 	minTermW, minTermH = 30, 8 // under either: arrTooSmall
 	stackBelowW        = 80    // 60..79 cols: top/bottom 2-pane stack
@@ -49,22 +40,12 @@ const (
 	logMinBH           = 14 // minimum body height to show the command log drawer
 )
 
-// panelKind is how a side panel takes its height.
-type panelKind int
-
-const (
-	kindRegular panelKind = iota // openMin rows when open without focus
-	kindSmall                    // smallH rows unless it has focus
-	kindFixed                    // smallH rows whenever it is open
-)
-
 // layoutIn is everything computeLayout reads.
 type layoutIn struct {
-	w, h        int         // terminal size in cells
-	kinds       []panelKind // one per side panel, in panel order
-	focus       panelID     // active sidebar view / panel
-	mainFocus   bool        // the left preview pane has focus
-	sidebarOpen bool        // true when right sidebar is expanded (Ctrl+B toggles)
+	w, h        int     // terminal size in cells
+	focus       panelID // active sidebar view / panel
+	mainFocus   bool    // the left preview pane has focus
+	sidebarOpen bool    // true when right sidebar is expanded (Ctrl+B toggles)
 	mode        screenMode
 	wantLog     bool // the command log is switched on
 	dock        bool // compact right-rail Flight Deck layout
@@ -72,12 +53,10 @@ type layoutIn struct {
 
 type layoutOut struct {
 	arr    arrangement
-	side   sideKind
 	panels []panelRect // right sidebar (or top when stacked)
-	strip  rect
-	log    rect // bottom command log drawer
-	main   rect // left preview pane (or bottom when stacked)
-	actBar rect // far-right 3-column Activity Bar when wide (>= 80)
+	log    rect        // bottom command log drawer
+	main   rect        // left preview pane (or bottom when stacked)
+	actBar rect        // far-right 3-column Activity Bar when wide (>= 80)
 }
 
 // computeLayout produces the VS Code Right-Sidebar layout:

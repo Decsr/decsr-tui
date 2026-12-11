@@ -172,22 +172,3 @@ func TestHeaderWithLongBranch(t *testing.T) {
 		t.Fatalf("the only … must end the branch chip: %q", h)
 	}
 }
-
-func TestStatusLineCutsAtAWord(t *testing.T) {
-	m := workspaceModel(t)
-	line := "git fetch origin --prune --tags --force extra words to fill the line"
-	m.log.add(line)
-	resize(m, 50, 24)
-	s := strings.TrimRight(ansi.Strip(m.statusLine()), " ")
-	if ansi.StringWidth(s) > 50 || !strings.HasSuffix(s, "…") {
-		t.Fatalf("%q", s)
-	}
-	cut := strings.TrimSuffix(s[strings.Index(s, "▸ ")+len("▸ "):], "…")
-	if !strings.HasPrefix(line, cut+" ") {
-		t.Fatalf("%q is not a word prefix of %q", cut, line)
-	}
-	resize(m, 200, 24)
-	if s := ansi.Strip(m.statusLine()); !strings.Contains(s, line) || strings.Contains(s, "…") {
-		t.Fatalf("%q", s)
-	}
-}

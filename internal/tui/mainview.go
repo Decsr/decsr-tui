@@ -286,9 +286,9 @@ func (m *Model) want() want {
 			return m.wantWorktree()
 		}
 		if b, ok := m.selBranch(); ok {
-			name, ref := b.Name, b.Ref
+			name, ref, repo := b.Name, b.Ref, m.repo
 			return want{ident: "branch:" + name, ver: fmt.Sprint(m.gen), title: "Log " + name, load: func() []section {
-				cs, err := m.repo.Log(ref, 200)
+				cs, err := repo.Log(ref, 200)
 				if err != nil {
 					return []section{{text: err.Error()}}
 				}
@@ -303,9 +303,9 @@ func (m *Model) want() want {
 		return m.wantCommit()
 	case pStash:
 		if s, ok := m.selStash(); ok {
-			idx := s.Index
-			return want{ident: "stash:" + s.Subject, ver: fmt.Sprint(m.gen), title: "Stash " + s.Ref, load: func() []section {
-				d, err := m.repo.StashDiff(idx)
+			idx, repo := s.Index, m.repo
+			return want{ident: "stash:" + s.Ref, ver: fmt.Sprint(m.gen), title: "Stash " + s.Ref, load: func() []section {
+				d, err := repo.StashDiff(idx)
 				if err != nil {
 					return []section{{text: err.Error()}}
 				}
@@ -327,7 +327,8 @@ func (m *Model) wantFile() want {
 	if isDir {
 		return want{ident: "dir:" + path, title: "Directory", secs: []section{{text: path}}}
 	}
-	ver := fmt.Sprintf("%d:%c%c:%s", m.gen, f.Staged, f.Unstaged, statSig(filepath.Join(m.repo.Dir, filepath.FromSlash(path))))
+	repo := m.repo
+	ver := fmt.Sprintf("%d:%c%c:%s", m.gen, f.Staged, f.Unstaged, statSig(filepath.Join(repo.Dir, filepath.FromSlash(path))))
 	title := "Diff " + path
 	if f.Conflicted {
 		title = "Conflict " + path
@@ -335,13 +336,13 @@ func (m *Model) wantFile() want {
 	return want{ident: "file:" + path, ver: ver, title: title, load: func() []section {
 		var secs []section
 		if f.Conflicted {
-			d, _ := m.repo.DiffFile(path, false)
+			d, _ := repo.DiffFile(path, false)
 			return []section{{label: "Conflicted (markers shown)", diff: true, path: path, text: d}}
 		}
-		if d, _ := m.repo.DiffFile(path, false); strings.TrimSpace(d) != "" {
+		if d, _ := repo.DiffFile(path, false); strings.TrimSpace(d) != "" {
 			secs = append(secs, section{label: "Unstaged changes", diff: true, path: path, text: d})
 		}
-		if d, _ := m.repo.DiffFile(path, true); strings.TrimSpace(d) != "" {
+		if d, _ := repo.DiffFile(path, true); strings.TrimSpace(d) != "" {
 			secs = append(secs, section{label: "Staged changes", diff: true, path: path, text: d})
 		}
 		if secs == nil {
@@ -376,8 +377,9 @@ func (m *Model) wantCommit() want {
 
 // wantCommitFile shows the diff of one file in a commit.
 func (m *Model) wantCommitFile(hash, path string) want {
+	repo := m.repo
 	return want{ident: "cfile:" + hash + ":" + path, ver: fmt.Sprint(m.gen), title: "Diff " + path, load: func() []section {
-		d, err := m.repo.DiffCommit(hash, path)
+		d, err := repo.DiffCommit(hash, path)
 		if err != nil {
 			return []section{{text: err.Error()}}
 		}
@@ -387,17 +389,18 @@ func (m *Model) wantCommitFile(hash, path string) want {
 
 // wantCommitOf shows a commit: its header and its diff.
 func (m *Model) wantCommitOf(c git.Commit) want {
-	return want{ident: "commit:" + c.Hash, ver: fmt.Sprint(m.gen), title: "Commit " + c.Short, load: func() []section { return m.commitSections(c) }}
+	repo := m.repo
+	return want{ident: "commit:" + c.Hash, ver: fmt.Sprint(m.gen), title: "Commit " + c.Short, load: func() []section { return commitSections(repo, c) }}
 }
 
 // commitSections is the header (with the branches containing the commit) and the diff of c.
-func (m *Model) commitSections(c git.Commit) []section {
-	d, err := m.repo.DiffCommit(c.Hash, "")
+func commitSections(repo *git.Repo, c git.Commit) []section {
+	d, err := repo.DiffCommit(c.Hash, "")
 	if err != nil {
 		return []section{{text: err.Error()}}
 	}
 	head := fmt.Sprintf("%s\n%s <%s> %s", c.Subject, c.Author, c.Email, ago(c.Date))
-	if bs, err := m.repo.CommitBranches(c.Hash); err == nil && len(bs) > 0 {
+	if bs, err := repo.CommitBranches(c.Hash); err == nil && len(bs) > 0 {
 		head += "\nBranches: " + strings.Join(bs, ", ")
 	}
 	return []section{{text: head}, {diff: true, text: d}}
@@ -409,12 +412,13 @@ func (m *Model) wantTag() want {
 	if !ok {
 		return want{}
 	}
+	repo := m.repo
 	return want{ident: "tag:" + t.Name, ver: fmt.Sprint(m.gen), title: "Tag " + t.Name, load: func() []section {
-		cs, err := m.repo.Log(t.Hash, 1)
+		cs, err := repo.Log(t.Hash, 1)
 		if err != nil || len(cs) == 0 {
 			return []section{{text: "cannot read the tagged commit"}}
 		}
-		return m.commitSections(cs[0])
+		return commitSections(repo, cs[0])
 	}}
 }
 

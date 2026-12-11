@@ -3,11 +3,14 @@ package git
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
+
+const maxUntrackedDiffBytes = 2 << 20
 
 // Line is one line of a hunk. Kind is ' ', '+', '-' or backslash (the
 // "No newline at end of file" marker). Text excludes the kind character
@@ -47,12 +50,29 @@ func (r *Repo) DiffFile(path string, staged bool) (string, error) {
 }
 
 func (r *Repo) newFileDiff(path string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(r.Dir, filepath.FromSlash(path)))
+	full := filepath.Join(r.Dir, filepath.FromSlash(path))
+	st, err := os.Stat(full)
+	if err != nil {
+		return "", err
+	}
+	if st.IsDir() {
+		return "", nil
+	}
+	f, err := os.Open(full)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxUntrackedDiffBytes+1))
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "diff --git a/%s b/%s\nnew file mode 100644\n", path, path)
+	if len(data) > maxUntrackedDiffBytes {
+		fmt.Fprintf(&b, "Large untracked file (>%d MiB) omitted\n", maxUntrackedDiffBytes>>20)
+		return b.String(), nil
+	}
 	if strings.IndexByte(string(data), 0) >= 0 {
 		fmt.Fprintf(&b, "Binary files /dev/null and b/%s differ\n", path)
 		return b.String(), nil
@@ -75,6 +95,9 @@ func (r *Repo) newFileDiff(path string) (string, error) {
 
 // DiffCommit returns the diff a commit introduced, optionally for one path.
 func (r *Repo) DiffCommit(hash, path string) (string, error) {
+	if err := validateArg("commit", hash); err != nil {
+		return "", err
+	}
 	args := []string{"show", "--format=", "--no-color", hash}
 	if path != "" {
 		args = append(args, "--", path)
@@ -82,14 +105,17 @@ func (r *Repo) DiffCommit(hash, path string) (string, error) {
 	return r.read(args...)
 }
 
-// DiffRange returns the diff between two refs.
-func (r *Repo) DiffRange(from, to string) (string, error) {
-	return r.read("diff", "--no-color", from, to)
-}
-
 // DiffRangeFiles returns files changed between from and to. When to is empty or
 // "WORKING", it compares from against the working tree.
 func (r *Repo) DiffRangeFiles(from, to string) ([]ChangedFile, error) {
+	if err := validateArg("ref", from); err != nil {
+		return nil, err
+	}
+	if to != "" && to != "WORKING" {
+		if err := validateArg("ref", to); err != nil {
+			return nil, err
+		}
+	}
 	if !r.hasCommits() {
 		return nil, nil
 	}
@@ -97,6 +123,7 @@ func (r *Repo) DiffRangeFiles(from, to string) ([]ChangedFile, error) {
 	if to != "" && to != "WORKING" {
 		args = append(args, to)
 	}
+	args = append(args, "--")
 	out, err := r.read(args...)
 	if err != nil {
 		return nil, err
@@ -107,6 +134,14 @@ func (r *Repo) DiffRangeFiles(from, to string) ([]ChangedFile, error) {
 // DiffRangeFile returns the unified diff for one path between from and to.
 // When to is empty or "WORKING", it compares from against the working tree.
 func (r *Repo) DiffRangeFile(from, to, path string) (string, error) {
+	if err := validateArg("ref", from); err != nil {
+		return "", err
+	}
+	if to != "" && to != "WORKING" {
+		if err := validateArg("ref", to); err != nil {
+			return "", err
+		}
+	}
 	if !r.hasCommits() {
 		return "", nil
 	}
@@ -116,6 +151,8 @@ func (r *Repo) DiffRangeFile(from, to, path string) (string, error) {
 	}
 	if path != "" {
 		args = append(args, "--", path)
+	} else {
+		args = append(args, "--")
 	}
 	return r.read(args...)
 }
@@ -282,10 +319,7 @@ func BuildPatch(fd FileDiff, hunkIdx int, selected map[int]bool, reverse bool) s
 	if changes == 0 {
 		return ""
 	}
-	start := hk.OldStart
-	if reverse {
-		start = hk.NewStart
-	}
+	oldStart, newStart := hk.OldStart, hk.NewStart
 	header := fd.Header
 	isNew := hasPrefixLine(header, "new file mode")
 	isDel := hasPrefixLine(header, "deleted file mode")
@@ -302,15 +336,28 @@ func BuildPatch(fd FileDiff, hunkIdx int, selected map[int]bool, reverse bool) s
 			}
 			header = append(header, l)
 		}
-		if start == 0 {
-			start = 1
+		if oldStart == 0 && oldN > 0 {
+			oldStart = 1
 		}
+		if newStart == 0 && newN > 0 {
+			newStart = 1
+		}
+	}
+	if oldN == 0 && isNew && !partial {
+		oldStart = 0
+	} else if oldN > 0 && oldStart == 0 {
+		oldStart = 1
+	}
+	if newN == 0 && isDel && !partial {
+		newStart = 0
+	} else if newN > 0 && newStart == 0 {
+		newStart = 1
 	}
 	var b strings.Builder
 	for _, l := range header {
 		b.WriteString(l + "\n")
 	}
-	fmt.Fprintf(&b, "@@ -%d,%d +%d,%d @@\n", start, oldN, start, newN)
+	fmt.Fprintf(&b, "@@ -%d,%d +%d,%d @@\n", oldStart, oldN, newStart, newN)
 	for _, l := range body {
 		b.WriteString(l + "\n")
 	}
