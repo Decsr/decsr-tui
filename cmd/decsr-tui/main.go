@@ -4,6 +4,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"runtime/debug"
 
@@ -93,7 +94,11 @@ func main() {
 		os.Exit(1)
 	}
 	ui.Apply(mode, nil) // before the program starts: the terminal query must not race the input loop
-	m, err := tui.New(dir, sources(cfg.Agents), tui.Options{Session: *session, SessionFile: *sessionFile, Dock: *dock, Config: cfg})
+	src := sources(cfg.Agents)
+	if c, ok := src.(io.Closer); ok {
+		defer c.Close() // os.Exit below skips it: the OS then closes the handles
+	}
+	m, err := tui.New(dir, src, tui.Options{Session: *session, SessionFile: *sessionFile, Dock: *dock, Config: cfg})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "decsr-tui:", err)
 		os.Exit(1)

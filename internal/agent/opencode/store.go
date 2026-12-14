@@ -265,6 +265,17 @@ func (b *sqlBackend) getDB() (*sql.DB, error) {
 	return b.db, nil
 }
 
+func (b *sqlBackend) close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.db == nil {
+		return nil
+	}
+	err := b.db.Close()
+	b.db = nil
+	return err
+}
+
 func (b *sqlBackend) query(where string, args ...any) ([]rawSession, error) {
 	db, err := b.getDB()
 	if err != nil {

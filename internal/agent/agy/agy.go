@@ -47,6 +47,19 @@ func NewWithRoot(dataDir string) agent.Source { return &source{root: dataDir} }
 
 func (s *source) Name() string { return "agy" }
 
+// Close releases the cached database handle. Open files block deleting or
+// replacing them on Windows. The source stays usable and reopens on demand.
+func (s *source) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil
+	}
+	err := s.db.Close()
+	s.db = nil
+	return err
+}
+
 func (s *source) dbPath() string { return filepath.Join(s.root, "conversation_summaries.db") }
 
 func (s *source) transcriptPath(id string) string {
@@ -361,6 +374,10 @@ func uriToPath(raw string) string {
 		return strings.TrimPrefix(raw, "file://")
 	}
 	p := u.Path
+	// file://C:/dir: a writer that skipped the third slash puts the drive in the host.
+	if len(u.Host) == 2 && u.Host[1] == ':' {
+		p = u.Host + p
+	}
 	if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
 		p = p[1:]
 	}

@@ -76,6 +76,18 @@ func NewWithRoot(dataDir string) agent.Source { return &source{root: dataDir} }
 
 func (s *source) Name() string { return "opencode" }
 
+// Close releases the cached database handle. Open files block deleting or
+// replacing them on Windows. The source stays usable and reopens on demand.
+func (s *source) Close() error {
+	s.mu.Lock()
+	be := s.sql
+	s.mu.Unlock()
+	if be == nil {
+		return nil
+	}
+	return be.close()
+}
+
 func (s *source) getSQLBackend(path string) *sqlBackend {
 	s.mu.Lock()
 	defer s.mu.Unlock()

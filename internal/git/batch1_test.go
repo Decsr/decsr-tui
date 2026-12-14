@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -59,7 +60,23 @@ func TestBuildPatchNewAndDeletedHeaders(t *testing.T) {
 	}
 }
 
+// The file name keeps its colon: the record is split on NULs, not on ':'.
+func TestParseGrepLineColonInName(t *testing.T) {
+	h, ok := parseGrepLine([]byte("a:b.txt\x001\x00hello: needle\r"))
+	if !ok || h.Path != "a:b.txt" || h.Line != 1 || h.Text != "hello: needle" {
+		t.Fatalf("got %+v ok=%v", h, ok)
+	}
+	for _, bad := range []string{"", "\x001\x00x", "p\x00x\x00y", "p\x001"} {
+		if _, ok := parseGrepLine([]byte(bad)); ok {
+			t.Errorf("parseGrepLine(%q) accepted", bad)
+		}
+	}
+}
+
 func TestGrepFilenameWithColon(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("':' is not allowed in Windows file names: it names an NTFS alternate data stream, so git never sees a file called a:b.txt")
+	}
 	r := newRepo(t)
 	write(t, r, "a:b.txt", "hello needle\nsecond line\n")
 	commitAll(t, r, "colon file")

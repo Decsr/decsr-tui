@@ -3,6 +3,7 @@ package opencode
 import (
 	"database/sql"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,9 +12,19 @@ import (
 	"time"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
+	"github.com/Decsr/decsr-tui/internal/agent/testfd"
 )
 
 const repo = "/work/demo"
+
+// newSrc is NewWithRoot whose database is closed, and checked closed, before
+// the temp dir goes: Windows cannot delete an open file.
+func newSrc(t *testing.T, root string) agent.Source {
+	t.Helper()
+	src := NewWithRoot(root)
+	testfd.Track(t, filepath.Join(root, "opencode.db"), src.(io.Closer))
+	return src
+}
 
 // copyTestdata copies testdata/storage into <root>/storage.
 func copyTestdata(t *testing.T) string {
@@ -108,7 +119,7 @@ func sessionByID(t *testing.T, src agent.Source, id string) agent.Session {
 
 func TestSessionsFilteredByCwd(t *testing.T) {
 	for name, root := range map[string]string{"json": copyTestdata(t), "sqlite": sqliteFixture(t)} {
-		src := NewWithRoot(root)
+		src := newSrc(t, root)
 		ss, err := src.Sessions(demoQuery())
 		if err != nil || len(ss) != 2 {
 			t.Fatalf("%s: sessions=%v err=%v", name, ss, err)
@@ -124,7 +135,7 @@ func TestSessionsFilteredByCwd(t *testing.T) {
 			t.Fatalf("%s: no match: %v %v", name, none, err)
 		}
 	}
-	if ss, err := NewWithRoot(t.TempDir()).Sessions(repo); err != nil || len(ss) != 0 {
+	if ss, err := newSrc(t, t.TempDir()).Sessions(repo); err != nil || len(ss) != 0 {
 		t.Fatalf("empty root: %v %v", ss, err)
 	}
 }
@@ -194,7 +205,7 @@ func checkSnapshot(t *testing.T, name string, s agent.Snapshot) {
 
 func TestTrackerSnapshot(t *testing.T) {
 	for name, root := range map[string]string{"json": copyTestdata(t), "sqlite": sqliteFixture(t)} {
-		src := NewWithRoot(root)
+		src := newSrc(t, root)
 		tr := src.Open(sessionByID(t, src, "ses_main"))
 		if changed, err := tr.Poll(); err != nil || !changed {
 			t.Fatalf("%s poll: %v %v", name, changed, err)
@@ -205,7 +216,7 @@ func TestTrackerSnapshot(t *testing.T) {
 
 func TestIncrementalPollJSON(t *testing.T) {
 	root := copyTestdata(t)
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	tr := src.Open(sessionByID(t, src, "ses_main"))
 	tr.Poll()
 	if changed, _ := tr.Poll(); changed {
@@ -235,7 +246,7 @@ func TestIncrementalPollJSON(t *testing.T) {
 
 func TestIncrementalPollSQLite(t *testing.T) {
 	root := sqliteFixture(t)
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	tr := src.Open(sessionByID(t, src, "ses_main"))
 	tr.Poll()
 	if changed, _ := tr.Poll(); changed {
@@ -268,7 +279,7 @@ func TestIncrementalPollSQLite(t *testing.T) {
 func TestSessionModelFromAssistantMessage(t *testing.T) {
 	// the fixture's assistant message has a plain modelID
 	for name, root := range map[string]string{"json": copyTestdata(t), "sqlite": sqliteFixture(t)} {
-		if ss, _ := NewWithRoot(root).Sessions(repo); len(ss) == 0 || ss[0].Model != "claude-sonnet-4" {
+		if ss, _ := newSrc(t, root).Sessions(repo); len(ss) == 0 || ss[0].Model != "claude-sonnet-4" {
 			t.Errorf("%s: model of the listed session: %+v", name, ss)
 		}
 	}
@@ -293,7 +304,7 @@ func TestSessionModelFromAssistantMessage(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		src := NewWithRoot(root)
+		src := newSrc(t, root)
 		ss, err := src.Sessions(repo)
 		if err != nil || len(ss) != 1 || ss[0].Model != wantModel {
 			t.Fatalf("%s: listed %+v %v", name, ss, err)
@@ -324,7 +335,7 @@ func TestCommitStep(t *testing.T) {
 	root := copyTestdata(t)
 	part := filepath.Join(root, "storage", "part", "msg_a1", "prt_099.json")
 	os.WriteFile(part, []byte(`{"id":"prt_099","messageID":"msg_a1","sessionID":"ses_main","type":"tool","callID":"call_9","tool":"bash","state":{"status":"completed","input":{"command":"  git commit -m \"x\"","description":"Commit"},"output":"[main eb3ae7a] x\n","metadata":{"exit":0},"time":{"start":1767261640000,"end":1767261645000}}}`), 0o644)
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	tr := src.Open(sessionByID(t, src, "ses_main"))
 	if _, err := tr.Poll(); err != nil {
 		t.Fatal(err)
@@ -340,7 +351,7 @@ func TestCommitStep(t *testing.T) {
 
 func TestStepDirIsSessionDir(t *testing.T) {
 	root := copyTestdata(t)
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	tr := src.Open(sessionByID(t, src, "ses_main"))
 	if _, err := tr.Poll(); err != nil {
 		t.Fatal(err)
@@ -357,7 +368,7 @@ func TestOutAtAfterAnyLeadingSpace(t *testing.T) {
 	root := copyTestdata(t)
 	part := filepath.Join(root, "storage", "part", "msg_a1", "prt_099.json")
 	os.WriteFile(part, []byte(`{"id":"prt_099","messageID":"msg_a1","sessionID":"ses_main","type":"tool","callID":"call_9","tool":"bash","state":{"status":"completed","input":{"command":"\u000bgit commit -m x","description":"Commit"},"output":"[main eb3ae7a] x","metadata":{"exit":0},"time":{"start":1767261640000,"end":1767261645000}}}`), 0o644)
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	tr := src.Open(sessionByID(t, src, "ses_main"))
 	if _, err := tr.Poll(); err != nil {
 		t.Fatal(err)

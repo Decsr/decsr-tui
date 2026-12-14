@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"io"
 	"sort"
 )
 
@@ -10,6 +11,19 @@ type multi struct{ sources []Source }
 func Multi(sources ...Source) Source { return &multi{sources: sources} }
 
 func (m *multi) Name() string { return "all" }
+
+// Close closes the sources that hold files open.
+func (m *multi) Close() error {
+	var first error
+	for _, s := range m.sources {
+		if c, ok := s.(io.Closer); ok {
+			if err := c.Close(); err != nil && first == nil {
+				first = err
+			}
+		}
+	}
+	return first
+}
 
 func (m *multi) Sessions(repoDir string) ([]Session, error) {
 	var out []Session

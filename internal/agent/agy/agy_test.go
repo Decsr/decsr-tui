@@ -3,15 +3,18 @@ package agy
 import (
 	"database/sql"
 	"encoding/json"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	_ "modernc.org/sqlite"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
+	"github.com/Decsr/decsr-tui/internal/agent/testfd"
 )
 
 type summaryFixture struct {
@@ -72,8 +75,21 @@ func writeTranscript(t *testing.T, root, id string, lines []string) string {
 	return p
 }
 
+// newSrc is NewWithRoot whose database is closed, and checked closed, before
+// the temp dir goes: Windows cannot delete an open file.
+func newSrc(t *testing.T, root string) agent.Source {
+	t.Helper()
+	src := NewWithRoot(root)
+	testfd.Track(t, filepath.Join(root, "conversation_summaries.db"), src.(io.Closer))
+	return src
+}
+
 func fileURI(p string) string {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(p)}
+	slash := filepath.ToSlash(p)
+	if !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash // file:///C:/dir, as real URIs spell a drive path
+	}
+	u := url.URL{Scheme: "file", Path: slash}
 	return u.String()
 }
 
@@ -93,7 +109,7 @@ func TestSessionsMatchingAndLiveStatus(t *testing.T) {
 		{id: "s-other", title: "Other", uris: []string{fileURI(other)}, status: "CASCADE_RUN_STATUS_IDLE", updated: now},
 	})
 
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	if src.Name() != "agy" {
 		t.Fatalf("Name() = %q, want agy", src.Name())
 	}
@@ -135,7 +151,7 @@ func TestTrackerStreamToolsAndSubagents(t *testing.T) {
 		`{"step_index":0,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T06:00:03Z","model":"gemini-4-flash","input_tokens":200,"output_tokens":50,"content":"Found 3 files"}`,
 	})
 
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	ss, err := src.Sessions(repo)
 	if err != nil || len(ss) != 1 {
 		t.Fatalf("Sessions = %+v, err=%v", ss, err)
@@ -185,7 +201,7 @@ func TestTrackerBackgroundRunningDoesNotShiftEdits(t *testing.T) {
 		`{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-10T06:00:03Z","tool_calls":[{"name":"edit_file","args":{"Path":` + mustQuote(filePath) + `,"Target":"\"a\"","Replacement":"\"b\""}}]}`,
 		`{"step_index":4,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-10T06:00:04Z","content":"Applied 1 edit"}`,
 	})
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	ss, err := src.Sessions(repo)
 	if err != nil || len(ss) != 1 {
 		t.Fatalf("Sessions = %+v, err=%v", ss, err)
@@ -220,7 +236,7 @@ func TestTrackerIdleSessionFinalizesStaleRunningTasks(t *testing.T) {
 	})
 	_ = os.Chtimes(tp, old, old)
 
-	src := NewWithRoot(root)
+	src := newSrc(t, root)
 	ss, err := src.Sessions(repo)
 	if err != nil || len(ss) != 1 {
 		t.Fatalf("Sessions = %+v, err=%v", ss, err)
@@ -245,4 +261,32 @@ func mustQuote(s string) string {
 	inner, _ := json.Marshal(s)
 	outer, _ := json.Marshal(string(inner))
 	return string(outer)
+}
+
+// TestURIToPathWindowsForms feeds Windows-style workspace URIs; the result is
+// compared after FromSlash so it holds on every OS.
+func TestURIToPathWindowsForms(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"triple slash":   {"file:///C:/Users/x/My%20Repo", "C:/Users/x/My Repo"},
+		"encoded colon":  {"file:///c%3A/Users/x/repo", "c:/Users/x/repo"},
+		"drive as host":  {"file://C:/Users/x/repo", "C:/Users/x/repo"}, // url.URL{Scheme: "file", Path: "C:/..."}.String()
+		"unix":           {"file:///home/x/repo", "/home/x/repo"},
+		"plain path":     {`C:\Users\x\repo`, `C:\Users\x\repo`},
+		"slashed drive":  {"/c:/Users/x/repo", "/c:/Users/x/repo"},
+		"localhost host": {"file://localhost/home/x/repo", "/home/x/repo"},
+	} {
+		if got := uriToPath(tc.in); got != filepath.FromSlash(tc.want) && got != tc.want {
+			t.Errorf("%s: uriToPath(%q) = %q, want %q", name, tc.in, got, filepath.FromSlash(tc.want))
+		}
+	}
+}
+
+// TestFileURIFixtureRoundTrips: the fixture's URI for a path must match that
+// path, whatever the OS spells it like.
+func TestFileURIFixtureRoundTrips(t *testing.T) {
+	for _, p := range []string{`/home/x/My Repo`, `C:/Users/x/My Repo`} {
+		if got := uriToPath(fileURI(p)); !agent.SameDir(got, p) && filepath.ToSlash(got) != filepath.ToSlash(p) {
+			t.Errorf("fileURI(%q) = %q -> %q", p, fileURI(p), got)
+		}
+	}
 }

@@ -30,6 +30,28 @@ func (r *Repo) Grep(query string, limit int) ([]SearchHit, error) {
 	return r.GrepWithOpts(query, limit, GrepOpts{})
 }
 
+// parseGrepLine reads one "path\0line\0text" record of git grep -n -z.
+func parseGrepLine(raw []byte) (SearchHit, bool) {
+	p1 := bytes.IndexByte(raw, 0)
+	if p1 <= 0 {
+		return SearchHit{}, false
+	}
+	rest := raw[p1+1:]
+	p2 := bytes.IndexByte(rest, 0)
+	if p2 <= 0 {
+		return SearchHit{}, false
+	}
+	ln, err := strconv.Atoi(string(rest[:p2]))
+	if err != nil {
+		return SearchHit{}, false
+	}
+	return SearchHit{
+		Path: string(raw[:p1]),
+		Line: ln,
+		Text: strings.TrimRight(string(rest[p2+1:]), "\r"),
+	}, true
+}
+
 // GrepWithOpts searches tracked workspace files with case/regex options.
 func (r *Repo) GrepWithOpts(query string, limit int, opts GrepOpts) ([]SearchHit, error) {
 	query = strings.TrimSpace(query)
@@ -67,25 +89,11 @@ func (r *Repo) GrepWithOpts(query string, limit int, opts GrepOpts) ([]SearchHit
 	var hits []SearchHit
 	stoppedEarly := false
 	for sc.Scan() {
-		raw := sc.Bytes()
-		p1 := bytes.IndexByte(raw, 0)
-		if p1 <= 0 {
+		hit, ok := parseGrepLine(sc.Bytes())
+		if !ok {
 			continue
 		}
-		rest := raw[p1+1:]
-		p2 := bytes.IndexByte(rest, 0)
-		if p2 <= 0 {
-			continue
-		}
-		ln, err := strconv.Atoi(string(rest[:p2]))
-		if err != nil {
-			continue
-		}
-		hits = append(hits, SearchHit{
-			Path: string(raw[:p1]),
-			Line: ln,
-			Text: strings.TrimRight(string(rest[p2+1:]), "\r"),
-		})
+		hits = append(hits, hit)
 		if len(hits) >= limit {
 			stoppedEarly = true
 			break
