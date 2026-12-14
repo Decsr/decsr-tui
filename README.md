@@ -192,6 +192,8 @@ decsr-tui --dock --session-file /tmp/active-session-id
 
 **Claude Code:** the `/decsr-tui` slash command opens the dock in a tmux pane beside Claude, bound to that Claude session (it follows `/clear` and `/resume`, and closes when Claude exits). Setup: [`integrations/claude`](integrations/claude/README.md).
 
+**Antigravity CLI (`agy`):** typing `/decsr-tui` opens the dock in a tmux pane beside `agy`, bound to that conversation, with zero model tokens (it closes when `agy` exits). Setup: [`integrations/agy`](integrations/agy/README.md).
+
 <details>
 <summary><b>All command-line options</b></summary>
 

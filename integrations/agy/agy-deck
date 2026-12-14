@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# agy-deck: dock decsr-tui as a slim right-side Flight Deck pane beside the
+# Antigravity CLI (agy) pane that runs it, bound 1:1 to that agy conversation.
+# Install: see integrations/agy/README.md.
+#
+#   agy-deck open [session-id]     open the dock (or report that it is open)
+#   agy-deck close                 close the dock
+#   agy-deck toggle [session-id]   open or close
+#   agy-deck hook                  agy hook: keep the session file in step
+#                                  (SessionStart/PreInvocation) and answer a
+#                                  typed /decsr-tui without calling the model.
+#                                  Reads hook JSON on stdin.
+#   agy-deck watch <agy> <dock>    internal: close the dock when agy exits
+#
+# The session file and the dock pane id are keyed by $TMUX_PANE, which agy and
+# its hooks inherit.
+set -uo pipefail
+
+DECSR_BIN="$(type -P decsr-tui || echo "$HOME/.local/bin/decsr-tui")"
+DOCK_WIDTH="${AGY_DECK_WIDTH:-30%}"
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+
+pane="${TMUX_PANE:-}"
+key="${pane#%}"
+session_file="/tmp/agy-deck-${key}.session"
+pane_file="/tmp/agy-deck-${key}.pane"
+
+write_session() { # $1 = conversation id
+  [ -n "$1" ] || return 0
+  local prev=""
+  prev="$(cat "$session_file" 2>/dev/null || true)"
+  [ "$prev" = "$1" ] && return 0
+  local tmp="${session_file}.tmp.$$"
+  (umask 077 && printf '%s\n' "$1" > "$tmp") && mv -f "$tmp" "$session_file"
+}
+
+dock_alive() {
+  local id=""
+  id="$(cat "$pane_file" 2>/dev/null || true)"
+  [ -n "$id" ] && tmux list-panes -a -F '#{pane_id}' 2>/dev/null | grep -qx -- "$id"
+}
+
+close_dock() {
+  local id=""
+  id="$(cat "$pane_file" 2>/dev/null || true)"
+  [ -n "$id" ] && tmux kill-pane -t "$id" 2>/dev/null || true
+  rm -f "$pane_file"
+}
+
+open_dock() { # $1 = conversation id (optional)
+  if [ -z "$pane" ] || [ -z "${TMUX:-}" ]; then
+    echo "decsr-tui: not inside tmux. Start agy in tmux (tmux new -A -s agy), then run /decsr-tui again."
+    return 1
+  fi
+  if [ ! -x "$DECSR_BIN" ]; then
+    echo "decsr-tui: binary not found ($DECSR_BIN)."
+    return 1
+  fi
+  local dir="${AGY_DECK_DIR:-$PWD}" repo_root=""
+  repo_root="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+  if [ -z "$repo_root" ]; then
+    echo "decsr-tui: $dir is not in a git repository."
+    return 1
+  fi
+  write_session "${1:-}"
+  [ -e "$session_file" ] || (umask 077 && : > "$session_file")
+  if dock_alive; then
+    echo "decsr-tui: already open in pane $(cat "$pane_file") ($repo_root). Run /decsr-tui close to close it."
+    return 0
+  fi
+  local id=""
+  id="$(tmux split-window -h -d -l "$DOCK_WIDTH" -t "$pane" -P -F '#{pane_id}' -c "$repo_root" \
+        "$DECSR_BIN" --dock --session-file "$session_file" "$repo_root" 2>&1)" || {
+    echo "decsr-tui: tmux split failed: $id"
+    return 1
+  }
+  printf '%s\n' "$id" > "$pane_file"
+  # agy has no SessionEnd hook: a watcher owned by the tmux server closes the dock when agy exits.
+  tmux run-shell -b "$(printf '%q watch %q %q >/dev/null 2>&1' "$SELF" "$pane" "$id")" 2>/dev/null || true
+  echo "decsr-tui: opened in pane $id ($repo_root), following conversation $(cat "$session_file" 2>/dev/null)."
+}
+
+run_action() { # $1 = open|close|toggle, $2 = conversation id
+  case "$1" in
+    open)  open_dock "$2" ;;
+    close)
+      if dock_alive; then close_dock; echo "decsr-tui: closed."; else rm -f "$pane_file"; echo "decsr-tui: not open."; fi ;;
+    toggle)
+      if dock_alive; then close_dock; echo "decsr-tui: closed."; else open_dock "$2"; fi ;;
+  esac
+}
+
+case "${1:-open}" in
+  open|close|toggle) run_action "${1:-open}" "${2:-}" ;;
+  hook)
+    input="$(cat 2>/dev/null || true)"
+    jqs() { printf '%s' "$input" | jq -r "$1" 2>/dev/null || true; }
+    event="$(jqs '.hookEventName // empty')"
+    cid="$(jqs '.conversationId // empty')"
+    num="$(jqs '.invocationNum // 0')"
+    text="$(jqs '.lastUserInput // empty')"
+    AGY_DECK_DIR="$(jqs '.cwd // .workspacePaths[0] // empty')"
+    export AGY_DECK_DIR="${AGY_DECK_DIR:-$PWD}"
+    [ -n "$pane" ] && write_session "$cid"
+    text="${text#"${text%%[![:space:]]*}"}"; text="${text%"${text##*[![:space:]]}"}"
+    if [ "$event" = "PreInvocation" ] && [ "$num" = "0" ]; then
+      action=""
+      case "$text" in
+        "/decsr-tui"|"/decsr-tui open") action=open ;;
+        "/decsr-tui close")             action=close ;;
+        "/decsr-tui toggle")            action=toggle ;;
+      esac
+      if [ -n "$action" ]; then
+        msg="$(run_action "$action" "$cid" 2>&1 | head -n 1)"
+        jq -nc --arg m "$msg" \
+          '{injectSteps:[{systemMessage:{systemMessage:"",metadata:{user_markdown:$m}}}],terminationBehavior:"terminate"}'
+        exit 0
+      fi
+    fi
+    echo '{}'
+    exit 0 ;;
+  watch)
+    agy_pane="${2:-}"; dock="${3:-}"
+    [ -n "$agy_pane" ] && [ -n "$dock" ] || exit 2
+    cmd_of() { tmux display-message -p -t "$agy_pane" '#{pane_current_command}' 2>/dev/null; }
+    start_cmd="$(cmd_of)"
+    while sleep 2; do
+      tmux list-panes -a -F '#{pane_id}' 2>/dev/null | grep -qx -- "$dock" || exit 0
+      now="$(cmd_of)" || now=""
+      if [ -z "$now" ] || [ "$now" != "$start_cmd" ]; then
+        tmux kill-pane -t "$dock" 2>/dev/null || true
+        k="${agy_pane#%}"
+        rm -f "/tmp/agy-deck-${k}.pane" "/tmp/agy-deck-${k}.session"
+        exit 0
+      fi
+    done ;;
+  *) echo "usage: agy-deck [open [session-id]|close|toggle [session-id]|hook]"; exit 2 ;;
+esac

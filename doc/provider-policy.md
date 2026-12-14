@@ -69,6 +69,12 @@ explicit key press of the user.
   `claude-deck` hook receives the hook input that Claude Code sends to it and
   writes only its `session_id` to `/tmp/claude-deck-<pane>.session` (mode 600);
   it starts no agent, reads no other agent file, and sends nothing.
+- **Antigravity dock (`integrations/agy`): pass.** `/decsr-tui` opens
+  `decsr-tui --dock` in a tmux pane only when the user types the command. The
+  `agy-deck` hook reads only the hook input that agy sends to it and writes only
+  its `conversationId` to `/tmp/agy-deck-<pane>.session` (mode 600); the watcher
+  reads only tmux pane state. It starts no agent, reads no agent file, and sends
+  nothing.
 - **Custom commands (`customCommands` in the config): pass.** User-written shell
   commands run only by explicit key press or `Enter` in the Plugins view.
 - **Tests: pass.** `go test` uses fake sources and temporary git repos; no test
