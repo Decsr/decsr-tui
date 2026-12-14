@@ -55,7 +55,7 @@ func (m *Model) activeNotice() (notice, bool) {
 type tabBound struct{ start, end int }
 
 func narrowActivityLabel(a activityView, icons string) string {
-	return fmt.Sprintf("%d%s", int(a)+1, activityIcon(a, icons))
+	return fmt.Sprintf("%d %s", int(a)+1, activityIcon(a, icons))
 }
 
 // narrowActivityBounds returns the [start, end) screen X columns of the compact
