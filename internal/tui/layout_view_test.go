@@ -264,7 +264,7 @@ func TestStripWithoutColour(t *testing.T) {
 	}
 	resize(m, 65, 24)
 	head := ansi.Strip(strings.Split(m.View(), "\n")[0])
-	if !strings.Contains(head, "[3G]") {
-		t.Fatalf("narrow top bar lacks ASCII bracket marker [3G]: %q", head)
+	if !strings.Contains(head, "[3 G]") {
+		t.Fatalf("narrow top bar lacks ASCII bracket marker [3 G]: %q", head)
 	}
 }

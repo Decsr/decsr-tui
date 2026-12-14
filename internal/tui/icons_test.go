@@ -64,7 +64,7 @@ func TestIconSetDrivesBarsAndRunnerGlyphs(t *testing.T) {
 		resize(m, 60, 24)
 		h := ansi.Strip(m.headerLine())
 		for a := activityView(0); a < numActivities; a++ {
-			if want := string(rune('1'+a)) + activityIconWant[set][a]; !strings.Contains(h, want) {
+			if want := string(rune('1'+a)) + " " + activityIconWant[set][a]; !strings.Contains(h, want) {
 				t.Errorf("%s: narrow header lacks %q: %q", set, want, h)
 			}
 		}
