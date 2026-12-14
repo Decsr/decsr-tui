@@ -3,6 +3,7 @@ package claude
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -339,5 +340,39 @@ func TestClaudeStampChangesOnNewTranscript(t *testing.T) {
 	}
 	if got := st.Stamp("/nowhere"); got != "" {
 		t.Fatalf("missing dir stamp %q", got)
+	}
+}
+
+func TestClaudeSubdirSession(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(string(filepath.Separator), "r")
+	put := func(cwd, name string) string {
+		dir := filepath.Join(root, EncodeDir(cwd))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := `{"type":"user","cwd":` + strconv.Quote(cwd) + `,"timestamp":"2026-01-01T00:00:00Z"}` + "\n"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	put(repo, "a.jsonl")
+	put(filepath.Join(repo, "sub"), "b.jsonl")
+	put(repo+"-x", "c.jsonl")
+	src := NewWithRoot(root)
+	ss, err := src.Sessions(repo)
+	if err != nil || len(ss) != 2 {
+		t.Fatalf("sessions=%v err=%v", ss, err)
+	}
+	ids := map[string]bool{ss[0].ID: true, ss[1].ID: true}
+	if !ids["a"] || !ids["b"] || ids["c"] {
+		t.Fatalf("ids %v", ids)
+	}
+	st := src.(agent.Stamper)
+	before := st.Stamp(repo)
+	put(filepath.Join(repo, "sub"), "d.jsonl")
+	if after := st.Stamp(repo); after == before {
+		t.Fatalf("stamp stayed %q", before)
 	}
 }

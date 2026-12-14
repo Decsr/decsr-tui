@@ -322,3 +322,21 @@ func TestAgyStampNewConversation(t *testing.T) {
 		t.Fatal("stamp unstable")
 	}
 }
+
+func TestAgySubdirSession(t *testing.T) {
+	root := t.TempDir()
+	repo := t.TempDir()
+	sub := filepath.Join(repo, "sub")
+	makeDB(t, root, []summaryFixture{
+		{id: "s-sub", uris: []string{fileURI(sub)}, updated: time.Now()},
+		{id: "s-out", uris: []string{fileURI(repo + "x")}, updated: time.Now()},
+	})
+	src := newSrc(t, root)
+	ss, err := src.Sessions(repo)
+	if err != nil || len(ss) != 1 || ss[0].ID != "s-sub" {
+		t.Fatalf("sessions=%v err=%v", ss, err)
+	}
+	if got := src.(agent.Stamper).Stamp(repo); got != "s-sub" {
+		t.Fatalf("stamp %q", got)
+	}
+}

@@ -54,16 +54,43 @@ func (s *source) projectDir(repoDir string) string {
 	return exact
 }
 
-// Stamp lists the transcript names of repoDir without reading them.
-func (s *source) Stamp(repoDir string) string {
-	entries, err := os.ReadDir(s.projectDir(repoDir))
+// projectDirs returns the project dirs that may hold sessions of repoDir: the
+// exact one first, then every dir named like a path below it. The encoding is
+// lossy, so the prefix-only dirs are verified per transcript by cwd.
+func (s *source) projectDirs(repoDir string) (exact string, all []string) {
+	exact = s.projectDir(repoDir)
+	all = []string{exact}
+	prefix := EncodeDir(repoDir) + "-"
+	entries, err := os.ReadDir(s.root)
 	if err != nil {
-		return ""
+		return exact, all
 	}
-	var names []string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
-			names = append(names, e.Name())
+		n := e.Name()
+		if !e.IsDir() || len(n) < len(prefix) || !agent.EqualName(n[:len(prefix)], prefix) {
+			continue
+		}
+		if p := filepath.Join(s.root, n); p != exact {
+			all = append(all, p)
+		}
+	}
+	return exact, all
+}
+
+// Stamp lists the transcript names of repoDir and its subdirectories without
+// reading them. It may over-cover (prefix-only dirs are not verified).
+func (s *source) Stamp(repoDir string) string {
+	_, dirs := s.projectDirs(repoDir)
+	var names []string
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
+				names = append(names, filepath.Base(dir)+"/"+e.Name())
+			}
 		}
 	}
 	sort.Strings(names)
@@ -71,24 +98,33 @@ func (s *source) Stamp(repoDir string) string {
 }
 
 func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
-	dir := s.projectDir(repoDir)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
+	exact, dirs := s.projectDirs(repoDir)
 	var out []agent.Session
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
-			continue
-		}
-		info, err := e.Info()
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			if dir == exact {
+				return nil, err
+			}
 			continue
 		}
-		out = append(out, scanSession(filepath.Join(dir, e.Name()), info.ModTime()))
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+				continue
+			}
+			info, err := e.Info()
+			if err != nil {
+				continue
+			}
+			ss := scanSession(filepath.Join(dir, e.Name()), info.ModTime())
+			if dir != exact && !agent.Within(ss.Cwd, repoDir) {
+				continue
+			}
+			out = append(out, ss)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) })
 	return out, nil

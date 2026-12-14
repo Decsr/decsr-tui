@@ -374,12 +374,22 @@ func (m *Model) sessionsCmd(full bool) tea.Cmd {
 	}
 	src, repo := m.src, m.repo
 	dir := repo.Dir
+	var known []git.Worktree // captured: the cmd must not touch the model
+	for _, w := range m.worktrees {
+		if !w.Bare && w.Path != "" && !w.Prunable {
+			known = append(known, w)
+		}
+	}
 	return func() tea.Msg {
 		if !full {
 			ss, err := src.Sessions(dir)
 			msg := sessionsMsg{dir: dir, partial: true, err: err, where: map[string]git.Worktree{}}
 			for _, s := range ss {
-				msg.where[s.ID] = git.Worktree{Path: dir}
+				home, ok := homeOf(s.Cwd, known)
+				if !ok {
+					home = git.Worktree{Path: dir}
+				}
+				msg.where[s.ID] = home
 			}
 			msg.sessions = ss
 			return msg
@@ -418,12 +428,9 @@ func (m *Model) sessionsCmd(full bool) tea.Cmd {
 			}
 		}
 		for _, s := range all {
-			home := first[s.ID]
-			for _, w := range list {
-				if s.Cwd != "" && agent.SameDir(w.Path, s.Cwd) {
-					home = w
-					break
-				}
+			home, ok := homeOf(s.Cwd, list)
+			if !ok {
+				home = first[s.ID]
 			}
 			msg.where[s.ID] = home
 		}
@@ -431,6 +438,21 @@ func (m *Model) sessionsCmd(full bool) tea.Cmd {
 		msg.sessions = all
 		return msg
 	}
+}
+
+// homeOf is the worktree of wts with the longest path that holds cwd.
+func homeOf(cwd string, wts []git.Worktree) (git.Worktree, bool) {
+	var best git.Worktree
+	found := false
+	if cwd == "" {
+		return best, false
+	}
+	for _, w := range wts {
+		if agent.Within(cwd, w.Path) && (!found || len(w.Path) > len(best.Path)) {
+			best, found = w, true
+		}
+	}
+	return best, found
 }
 
 func (m *Model) doRepo(f func(*git.Repo) error) tea.Cmd {

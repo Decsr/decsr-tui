@@ -136,6 +136,9 @@ func (m *Model) applyFocus(msg focusMsg) tea.Cmd {
 			return nil
 		}
 		id, ok := paneSession(p, msg.hooks[p.ID], m.store.sessions, m.gone)
+		if ok && id == msg.hooks[p.ID] && !m.listed(id) && !m.inRepo(p.Path) {
+			return nil // a pane of another repo: its session is never listed here
+		}
 		if !ok || (p.ID == m.focusPane && id == m.focusSID) {
 			return nil
 		}
@@ -143,6 +146,25 @@ func (m *Model) applyFocus(msg focusMsg) tea.Cmd {
 		return m.followSession(id)
 	}
 	return nil
+}
+
+// listed reports whether session id is in the session list.
+func (m *Model) listed(id string) bool {
+	_, ok := m.store.session(id)
+	return ok
+}
+
+// inRepo reports whether path is in the repository or one of its worktrees.
+func (m *Model) inRepo(path string) bool {
+	if agent.Within(path, m.repo.Dir) {
+		return true
+	}
+	for _, w := range m.worktrees {
+		if w.Path != "" && agent.Within(path, w.Path) {
+			return true
+		}
+	}
+	return false
 }
 
 // followSession pins session id, selects it with follow on and unfolds it. It

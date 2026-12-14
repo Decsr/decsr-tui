@@ -374,7 +374,7 @@ func matchWorkspace(urisJSON, repoDir string) (string, bool) {
 	}
 	for _, raw := range uris {
 		p := uriToPath(raw)
-		if p != "" && agent.SameDir(p, repoDir) {
+		if p != "" && agent.Within(p, repoDir) {
 			return p, true
 		}
 	}

@@ -428,3 +428,28 @@ func TestOpencodeStampJSONUsesNamesOnly(t *testing.T) {
 		t.Fatalf("stamp did not change: %q -> %q", before, after)
 	}
 }
+
+func TestOpencodeSubdirSession(t *testing.T) {
+	root := sqliteFixture(t)
+	src := newSrc(t, root)
+	db, err := sql.Open("sqlite", filepath.Join(root, "opencode.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO session VALUES ('ses_sub','prj',NULL,?, 'Sub',1,2)`, filepath.Join(repo, "sub"))
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss, err := src.Sessions(demoQuery())
+	found := false
+	for _, s := range ss {
+		found = found || s.ID == "ses_sub"
+	}
+	if err != nil || !found {
+		t.Fatalf("subdir session missing: %v err=%v", ss, err)
+	}
+	if got := src.(agent.Stamper).Stamp(demoQuery()); !strings.Contains(got, "ses_sub") {
+		t.Fatalf("stamp %q", got)
+	}
+}

@@ -126,7 +126,7 @@ func (s *source) Stamp(repoDir string) string {
 			continue
 		}
 		for _, r := range raws {
-			if r.parent == "" && agent.SameDir(r.directory, repoDir) {
+			if r.parent == "" && agent.Within(r.directory, repoDir) {
 				seen[r.id] = true
 			}
 		}
@@ -147,7 +147,7 @@ func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 			continue
 		}
 		for _, r := range raws {
-			if r.parent != "" || !agent.SameDir(r.directory, repoDir) {
+			if r.parent != "" || !agent.Within(r.directory, repoDir) {
 				continue
 			}
 			ss := r.session()

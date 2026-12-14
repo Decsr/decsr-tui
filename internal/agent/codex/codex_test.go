@@ -360,3 +360,30 @@ func TestCodexStampNewRolloutToday(t *testing.T) {
 		t.Fatalf("tomorrow: %q -> %q", yest, got)
 	}
 }
+
+func TestCodexSubdirSession(t *testing.T) {
+	root, src := setup(t)
+	dir := filepath.Join(root, "2026", "01", "02")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"timestamp":"2026-01-02T09:00:00.000Z","type":"session_meta","payload":{"id":"sub1","cwd":` + strconv.Quote(filepath.Join(repo, "sub")) + `}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "rollout-2026-01-02T09-00-00-sub1.jsonl"), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sib := `{"timestamp":"2026-01-02T09:00:00.000Z","type":"session_meta","payload":{"id":"sib1","cwd":` + strconv.Quote(repo+"x") + `}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "rollout-2026-01-02T09-00-00-sib1.jsonl"), []byte(sib), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := src.Sessions(repo)
+	found := false
+	for _, s := range ss {
+		found = found || s.ID == "sub1"
+		if s.ID == "sib1" {
+			t.Fatalf("sibling directory session listed: %v", s)
+		}
+	}
+	if err != nil || !found {
+		t.Fatalf("subdir session missing: %v err=%v", ss, err)
+	}
+}

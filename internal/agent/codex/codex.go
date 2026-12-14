@@ -93,7 +93,7 @@ func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 			return nil
 		}
 		ss := scanSession(p, info.ModTime())
-		if agent.SameDir(ss.Cwd, repoDir) {
+		if agent.Within(ss.Cwd, repoDir) {
 			out = append(out, ss)
 		}
 		return nil

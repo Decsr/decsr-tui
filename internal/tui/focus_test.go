@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Decsr/decsr-tui/internal/agent"
+	"github.com/Decsr/decsr-tui/internal/git"
 	"github.com/Decsr/decsr-tui/internal/panes"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -201,6 +202,7 @@ func focusModel(t *testing.T, src *fakeSource, fp *fakePanes) *Model {
 	t.Helper()
 	m := newTestModelOpts(t, src, Options{Pane: "%3", Panes: fp})
 	m.hookDir = t.TempDir()
+	m.worktrees = []git.Worktree{{Path: "/r"}} // the fake panes sit in /r
 	m.activity, m.focus = actAgents, pAgent
 	return m
 }
@@ -463,5 +465,27 @@ func TestFollowToggleIgnoresUnlistedFocusSession(t *testing.T) {
 	press(m, "f", "f")
 	if !m.agents.follow || m.agents.pin != "" {
 		t.Fatalf("follow %v pin %q, want on and no pin", m.agents.follow, m.agents.pin)
+	}
+}
+
+func TestFocusIgnoresUnlistedHookOutsideRepo(t *testing.T) {
+	fp := threePanes()
+	m := focusModel(t, focusSource("A", "B"), fp)
+	hookFile(t, m, "2", "B")
+	tick(m)
+	if m.agents.pin != "B" {
+		t.Fatalf("pin %q, want B", m.agents.pin)
+	}
+	fp.ps[1].Path = "/other"
+	hookFile(t, m, "2", "Z")
+	tick(m)
+	if m.agents.pin != "B" {
+		t.Fatalf("pin %q after a foreign unlisted hook, want B", m.agents.pin)
+	}
+	fp.ps[1].Path = "/r/sub"
+	hookFile(t, m, "2", "C")
+	tick(m)
+	if m.agents.pin != "C" {
+		t.Fatalf("pin %q after an unlisted hook inside the repo, want C", m.agents.pin)
 	}
 }

@@ -20,12 +20,27 @@ import (
 // model, its source and the two paths.
 func twoWorktrees(t *testing.T) (m *Model, src *fakeSource, main, wt string) {
 	t.Helper()
+	return worktreesAt(t, false)
+}
+
+// nestedWorktrees is twoWorktrees with the second worktree under the first,
+// at <main>/.worktrees/x.
+func nestedWorktrees(t *testing.T) (m *Model, src *fakeSource, main, wt string) {
+	t.Helper()
+	return worktreesAt(t, true)
+}
+
+func worktreesAt(t *testing.T, nested bool) (m *Model, src *fakeSource, main, wt string) {
+	t.Helper()
 	src = twoSessions()
 	live, old := src.sessions[0], src.sessions[1]
 	src.sessions = nil
 	m = newStartupModel(t, src, Options{})
 	main = m.repo.Dir
 	wt = filepath.Join(tempDir(t), "wt-tests")
+	if nested {
+		wt = filepath.Join(main, ".worktrees", "x")
+	}
 	gitIn(t, main, "worktree", "add", "-q", "-b", "feat/tests", wt)
 	src.byDir = map[string][]agent.Session{main: {live}, wt: {old}}
 	press(m, "R")
@@ -462,5 +477,33 @@ func TestSecondSwitchDropsTheReopen(t *testing.T) {
 	drain(m, m.switchRepo(main))
 	if m.reopen != "" || m.focus == pAgent {
 		t.Fatalf("reopen = %q, focus = %v", m.reopen, m.focus)
+	}
+}
+
+func TestWhereDeepestWorktree(t *testing.T) {
+	m, src, main, wt := nestedWorktrees(t)
+	old := src.byDir[wt][0]
+	old.Cwd = filepath.Join(wt, "sub")
+	src.byDir[main] = append(src.byDir[main], old)
+	src.byDir[wt] = []agent.Session{old}
+	press(m, "R")
+	tick(m)
+	if w, other := m.sessionHome("old1"); !other || !agent.SameDir(w.Path, wt) {
+		t.Fatalf("old1 home = %+v other=%v, want %s", w, other, wt)
+	}
+}
+
+func TestPartialListingDeepestWorktree(t *testing.T) {
+	m, src, main, wt := nestedWorktrees(t)
+	old := src.byDir[wt][0]
+	old.Cwd = filepath.Join(wt, "sub")
+	src.byDir[main] = append(src.byDir[main], old)
+	msg := m.sessionsCmd(false)()
+	sm, ok := msg.(sessionsMsg)
+	if !ok || !sm.partial {
+		t.Fatalf("msg = %#v", msg)
+	}
+	if w := sm.where["old1"]; !agent.SameDir(w.Path, wt) {
+		t.Fatalf("where = %+v, want %s", w, wt)
 	}
 }

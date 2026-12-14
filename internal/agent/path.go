@@ -27,3 +27,22 @@ func SameDir(a, b string) bool {
 	}
 	return EqualName(filepath.Clean(a), filepath.Clean(b))
 }
+
+// Within reports whether dir is root or lies below it. Both sides are cleaned
+// and compared like SameDir; "" on either side is false.
+func Within(dir, root string) bool {
+	if dir == "" || root == "" {
+		return false
+	}
+	d, r := filepath.Clean(dir), filepath.Clean(root)
+	if FoldCase() {
+		d, r = strings.ToLower(d), strings.ToLower(r)
+	}
+	if d == r {
+		return true
+	}
+	if !strings.HasSuffix(r, string(filepath.Separator)) {
+		r += string(filepath.Separator)
+	}
+	return strings.HasPrefix(d, r)
+}
