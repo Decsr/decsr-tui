@@ -23,6 +23,7 @@ import (
 	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/config"
 	"github.com/Decsr/decsr-tui/internal/git"
+	"github.com/Decsr/decsr-tui/internal/panes"
 	"github.com/Decsr/decsr-tui/internal/plugins"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
@@ -56,6 +57,8 @@ type Options struct {
 	Dock          bool             // compact right-rail Flight Deck mode
 	Config        config.Config    // zero value means the defaults
 	PluginSources *plugins.Sources // injectable for tests; nil uses DefaultSources
+	Pane          string           // own $TMUX_PANE, "" outside tmux
+	Panes         panes.Lister     // lists the panes of the own window; nil means none
 }
 
 // logBuf is the command log; git commands append from other goroutines.
@@ -150,6 +153,14 @@ type Model struct {
 	stamp       string                  // the last session stamp seen
 	stamped     bool                    // a stamp has been seen
 	stamping    bool                    // a stamp check is in flight
+	hookDir     string                  // where the hook scripts write the pane session files
+	focusPane   string                  // the pane of the last focus result
+	focusSID    string                  // the session of the last focus result
+	paneHooks   map[string]string       // the last hook id of each pane
+	gone        map[string]bool         // hook ids that vanished from their pane
+	switched    bool                    // the next listing is the first of a new worktree
+	focusing    bool                    // a pane check is in flight
+	agentPanes  bool                    // the last listing found another pane that runs an agent
 	note        notice
 	clock       func() time.Time // nil means time.Now; tests set it
 
@@ -201,6 +212,9 @@ func New(dir string, src agent.Source, opts Options) (*Model, error) {
 	m.files = filesPanel{tree: true, collapsed: map[string]bool{}}
 	m.store = newAgentStore(src)
 	m.agents = agentsPanel{follow: true}
+	m.hookDir = "/tmp"
+	m.paneHooks = map[string]string{}
+	m.gone = map[string]bool{}
 	return m, nil
 }
 
@@ -481,9 +495,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.loadCmd(false), m.tickStatus(), m.sessionsEvery())
 	case agentTickMsg:
 		if m.refreshSessionFile() {
-			return tea.Batch(m.sessionsCmd(false), m.syncAgents(), m.stampCmd(), m.tickAgent())
+			return tea.Batch(m.sessionsCmd(false), m.syncAgents(), m.stampCmd(), m.focusCmd(), m.tickAgent())
 		}
-		return tea.Batch(m.syncAgents(), m.stampCmd(), m.tickAgent())
+		return tea.Batch(m.syncAgents(), m.stampCmd(), m.focusCmd(), m.tickAgent())
+	case focusMsg:
+		m.focusing = false
+		return m.applyFocus(msg)
 	case stampMsg:
 		m.stamping = false
 		if m.stamped && msg.stamp != m.stamp {
@@ -759,6 +776,8 @@ func recentSessions(ss []agent.Session, now time.Time, keep ...string) []agent.S
 // storeSessions is applySessions without the marks.
 func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree) tea.Cmd {
 	m.refreshSessionFile()
+	switched := m.switched // a new worktree knows no session yet: none of them is news
+	m.switched = false
 	keep := []string{m.dockSession, m.agents.pin}
 	if prefix := m.opts.Session; prefix != "" && !m.started {
 		for _, s := range ss {
@@ -769,6 +788,14 @@ func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree)
 		}
 	}
 	ss = recentSessions(ss, m.now(), keep...)
+	var fresh *agent.Session // the newest live session not seen before
+	for i := range ss {
+		s := &ss[i]
+		if s.Live && !m.store.seen[s.ID] && (fresh == nil || s.Started.After(fresh.Started) ||
+			(s.Started.Equal(fresh.Started) && s.ID > fresh.ID)) {
+			fresh = s
+		}
+	}
 	m.store.top = m.dockSession
 	m.store.setSessions(ss)
 	if m.opts.SessionFile != "" && m.dockSession != "" {
@@ -787,8 +814,8 @@ func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree)
 		}
 	}
 	m.checkDrill()
-	if _, ok := m.store.session(m.agents.pin); !ok {
-		m.agents.pin = ""
+	if _, ok := m.store.session(m.agents.pin); !ok && m.agents.pin != m.focusSID && m.agents.pin != m.dockSession {
+		m.agents.pin = "" // a focused or dock session may be listed later
 	}
 	if id := m.reopen; id != "" {
 		m.reopen = ""
@@ -797,6 +824,9 @@ func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree)
 		}
 	}
 	if m.started {
+		if fresh != nil && !m.agentPanes && !switched {
+			return m.followSession(fresh.ID)
+		}
 		return m.syncAgents()
 	}
 	m.started = true
@@ -880,6 +910,8 @@ func (m *Model) switchRepo(dir string) tea.Cmd {
 	m.commits = commitsPanel{}
 	m.stashes = stashPanel{}
 	m.store = newAgentStore(m.src)
+	m.switched = true
+	m.focusPane, m.focusSID = "", ""
 	m.where, m.listing = nil, false
 	m.others, m.partial, m.reopen = nil, 0, ""
 	m.links, m.scans, m.hashes, m.resolving = links{}, nil, nil, false

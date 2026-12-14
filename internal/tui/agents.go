@@ -328,8 +328,13 @@ func (m *Model) nodeItem(rows []agentRow, i, w int) item {
 func (m *Model) toggleFollow() {
 	m.agents.follow = !m.agents.follow
 	m.agents.pin = ""
-	if m.agents.follow && m.opts.SessionFile != "" {
-		m.agents.pin = m.dockSession
+	if m.agents.follow {
+		switch {
+		case m.agentPanes && m.focusListed():
+			m.agents.pin = m.focusSID
+		case m.opts.SessionFile != "":
+			m.agents.pin = m.dockSession
+		}
 	}
 	if m.agents.follow {
 		m.say(ui.ResultInfo, "follow on: the newest running node stays selected")
@@ -609,4 +614,13 @@ func (m *Model) deckSessionWord() string {
 		return r + " "
 	}
 	return ""
+}
+
+// focusListed is true when the session of the focused pane is listed.
+func (m *Model) focusListed() bool {
+	if m.focusSID == "" {
+		return false
+	}
+	_, ok := m.store.session(m.focusSID)
+	return ok
 }

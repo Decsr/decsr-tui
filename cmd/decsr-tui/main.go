@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"runtime/debug"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -16,6 +17,7 @@ import (
 	"github.com/Decsr/decsr-tui/internal/agent/codex"
 	"github.com/Decsr/decsr-tui/internal/agent/opencode"
 	"github.com/Decsr/decsr-tui/internal/config"
+	"github.com/Decsr/decsr-tui/internal/panes"
 	"github.com/Decsr/decsr-tui/internal/tui"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
@@ -98,7 +100,11 @@ func main() {
 	if c, ok := src.(io.Closer); ok {
 		defer c.Close() // os.Exit below skips it: the OS then closes the handles
 	}
-	m, err := tui.New(dir, src, tui.Options{Session: *session, SessionFile: *sessionFile, Dock: *dock, Config: cfg})
+	opts := tui.Options{Session: *session, SessionFile: *sessionFile, Dock: *dock, Config: cfg}
+	if runtime.GOOS != "windows" && os.Getenv("TMUX") != "" && os.Getenv("TMUX_PANE") != "" {
+		opts.Pane, opts.Panes = os.Getenv("TMUX_PANE"), panes.Tmux()
+	}
+	m, err := tui.New(dir, src, opts)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "decsr-tui:", err)
 		os.Exit(1)
