@@ -239,7 +239,7 @@ func (m *Model) stripChips() ([]string, string) {
 			tokens = tokCompact(t)
 		}
 		label := truncateOneLine(n.label, 10)
-		var col lipgloss.TerminalColor = ui.RoleColor(n.label)
+		col := ui.RoleColor(n.label)
 		if n.id == rootID {
 			label = runnerGlyph(n.runner, m.icons()) + " " + truncateOneLine(n.runner, 10)
 			col = runnerColor(n.runner)

@@ -146,7 +146,7 @@ func diffLines(text, path string, w int, quiet bool) []string {
 		if path != "" && len(fds) == 1 {
 			fd.Path = filepath.ToSlash(path)
 		}
-		if !(quiet && len(fds) == 1) {
+		if !quiet || len(fds) != 1 {
 			if i > 0 {
 				out = append(out, "")
 			}

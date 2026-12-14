@@ -388,11 +388,6 @@ func (m *Model) sessionsCmd(full bool) tea.Cmd {
 	}
 }
 
-// do runs a git action off the UI thread, then reloads everything.
-func (m *Model) do(f func() error) tea.Cmd {
-	return func() tea.Msg { return actionMsg{f()} }
-}
-
 func (m *Model) doRepo(f func(*git.Repo) error) tea.Cmd {
 	repo := m.repo
 	return func() tea.Msg { return actionMsg{f(repo)} }

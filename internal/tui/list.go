@@ -62,14 +62,6 @@ func (l *list) moveTo(its []item, i int) {
 	l.key = its[l.cur].key
 }
 
-// selected returns the key of the selected row ("" when empty).
-func (l *list) selected(its []item) (item, bool) {
-	if l.cur >= 0 && l.cur < len(its) {
-		return its[l.cur], true
-	}
-	return item{}, false
-}
-
 // navKey handles the movement keys shared by every list.
 func (l *list) navKey(k string, its []item, page int) bool {
 	switch k {

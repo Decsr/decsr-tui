@@ -654,7 +654,7 @@ func TestDrillFilesTab(t *testing.T) {
 	m.agents.list.key = "live1"
 	press(m, "enter", "]")
 	rows := drillRows(m)
-	if len(rows) != 2 || !(rows[0] == "x.go" || rows[1] == "x.go") || !(rows[0] == "root.go" || rows[1] == "root.go") {
+	if len(rows) != 2 || (rows[0] != "x.go" && rows[1] != "x.go") || (rows[0] != "root.go" && rows[1] != "root.go") {
 		t.Fatalf("rows %q", rows)
 	}
 	press(m, "[")

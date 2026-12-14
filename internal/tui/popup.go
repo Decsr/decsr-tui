@@ -212,9 +212,10 @@ func (m *Model) popupBox(w, h int) string {
 		})
 	}
 	pw := min(max(w-4, 10), 60)
-	if p.kind == pkError {
+	switch p.kind {
+	case pkError:
 		pw = min(max(w-4, 10), 76)
-	} else if p.kind == pkPalette {
+	case pkPalette:
 		pw = min(max(w-4, 24), 68)
 	}
 	inner := pw - 4

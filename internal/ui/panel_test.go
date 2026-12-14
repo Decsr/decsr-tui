@@ -254,7 +254,7 @@ func TestPanelSizedExactSize(t *testing.T) {
 		for _, tabs := range [][]string{nil, {"A", "B"}} {
 			o := PanelOpts{Title: "Files", Tabs: tabs, Body: body, Scroll: 2, TitleColor: Muted}
 			out := strings.Split(PanelSized(o, sz[0], sz[1]), "\n")
-			if len(out) != sz[1] && !(len(tabs) > 0 && sz[1] < 4) {
+			if len(out) != sz[1] && (len(tabs) == 0 || sz[1] >= 4) {
 				t.Errorf("%v tabs=%v: %d rows", sz, tabs, len(out))
 			}
 			for i, l := range out {

@@ -31,7 +31,7 @@ func (m *Model) wantAgent() want {
 	if r.node.id != rootID {
 		title += " › " + r.node.label
 	}
-	if d := m.agents.drill; d != nil && !(d.tab == drillSteps && m.agents.follow) {
+	if d := m.agents.drill; d != nil && (d.tab != drillSteps || !m.agents.follow) {
 		return m.wantDrill(t.snap)
 	}
 	if m.agents.follow {
@@ -126,7 +126,7 @@ func (m *Model) nodeLive(n wnode, w, h int) []string {
 	}
 	rows := h - len(head) - extra
 	if rows < 1 && extra > 0 {
-		diff, extra = nil, 0
+		diff = nil
 		rows = h - len(head)
 	}
 	if rows < 1 {

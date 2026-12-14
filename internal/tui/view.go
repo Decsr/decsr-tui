@@ -605,15 +605,16 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			if i := l.off + row; i < len(its) {
 				l.moveTo(its, i)
 				moved()
-				if pr.id == pSCM {
+				switch pr.id {
+				case pSCM:
 					m.syncSCMActiveChild()
 					if m.scmToggleIfHeader(its[i].key) {
 						m.syncLists()
 					}
-				} else if pr.id == pPlugins {
+				case pPlugins:
 					m.pluginsToggleIfHeader(its[i].key)
 					m.syncLists()
-				} else if pr.id == pSearch {
+				case pSearch:
 					m.search.typing = false
 				}
 			}

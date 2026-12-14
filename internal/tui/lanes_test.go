@@ -32,7 +32,7 @@ func ownersOf(r laneRow) string {
 		if c.lane < 0 {
 			b.WriteString(".")
 		} else {
-			b.WriteString(fmt.Sprint(c.lane))
+			fmt.Fprint(&b, c.lane)
 		}
 	}
 	return b.String()

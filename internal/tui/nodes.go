@@ -233,24 +233,6 @@ func nodeCost(cfg config.Config, n wnode) (usd float64, known bool) {
 	return pricing.CostWithCacheWrite(cfg, n.runner, n.model, u.Input, u.CacheRead, u.CacheWrite, u.Output)
 }
 
-// sessionCost sums the known cost of every node; unknown says some node's
-// tokens have no price.
-func sessionCost(cfg config.Config, nodes []wnode) (usd float64, priced, unknown bool) {
-	for _, n := range nodes {
-		if n.usage.Input+n.usage.Output+n.usage.CacheRead+n.usage.CacheWrite == 0 {
-			continue
-		}
-		c, ok := nodeCost(cfg, n)
-		if !ok {
-			unknown = true
-			continue
-		}
-		priced = true
-		usd += c
-	}
-	return usd, priced, unknown
-}
-
 func usdLabel(v float64) string {
 	if v > 0 && v < 0.01 {
 		return "<$0.01"

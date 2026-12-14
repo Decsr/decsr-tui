@@ -39,7 +39,7 @@ func TestCommitHashes(t *testing.T) {
 	}
 	for _, tc := range tests {
 		got := CommitHashes(cmd(tc.command, tc.output))
-		if !reflect.DeepEqual(got, tc.want) && !(len(got) == 0 && len(tc.want) == 0) {
+		if !reflect.DeepEqual(got, tc.want) && (len(got) != 0 || len(tc.want) != 0) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}

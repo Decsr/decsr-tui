@@ -190,8 +190,8 @@ func (m *Model) customDone(msg customDoneMsg) tea.Cmd {
 	if msg.err != nil {
 		m.log.add("error: " + msg.err.Error())
 	}
-	switch {
-	case msg.cc.Output == "popup":
+	switch msg.cc.Output {
+	case "popup":
 		body := msg.out
 		if msg.err != nil {
 			body += "\n\n" + msg.err.Error()
