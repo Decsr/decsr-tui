@@ -186,6 +186,17 @@ func (s *agentStore) nodes(id string) []wnode {
 	return nil
 }
 
+// liveCount is the number of listed sessions that are live.
+func (s *agentStore) liveCount() int {
+	n := 0
+	for _, x := range s.sessions {
+		if live, ok := s.session(x.ID); ok && live.Live {
+			n++
+		}
+	}
+	return n
+}
+
 // running reports whether any tracked snapshot has a running activity, in the
 // main thread or in a subagent.
 func (s *agentStore) running() bool {

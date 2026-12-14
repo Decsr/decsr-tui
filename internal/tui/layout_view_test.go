@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
+	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/config"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
@@ -173,7 +175,7 @@ func TestMouseActivityBarAndRightSidebar(t *testing.T) {
 
 	// Narrow stacked mode: click Activity icon on row 0 top bar.
 	resize(m, 65, 24)
-	hb := narrowActivityBounds(m.w, m.icons())[actAgents]
+	hb := narrowActivityBounds(m.w, m.icons(), m.store.liveCount())[actAgents]
 	pump(m, tea.MouseMsg{X: (hb.start + hb.end) / 2, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	if m.activity != actAgents {
 		t.Fatalf("click narrow top bar Agents: activity=%v", m.activity)
@@ -266,5 +268,155 @@ func TestStripWithoutColour(t *testing.T) {
 	head := ansi.Strip(strings.Split(m.View(), "\n")[0])
 	if !strings.Contains(head, "[3 G]") {
 		t.Fatalf("narrow top bar lacks ASCII bracket marker [3 G]: %q", head)
+	}
+}
+
+// liveSrc is a source that lists the live sessions ids.
+func liveSrc(ids ...string) *fakeSource {
+	src := &fakeSource{snaps: map[string]agent.Snapshot{}}
+	setLive(src, ids...)
+	return src
+}
+
+func setLive(src *fakeSource, ids ...string) {
+	src.sessions = nil
+	for _, id := range ids {
+		s := agent.Session{Runner: "claude", ID: id, Title: id, Live: true, Started: time.Now(), Updated: time.Now()}
+		src.sessions = append(src.sessions, s)
+		src.snaps[id] = agent.Snapshot{Session: s}
+	}
+}
+
+func TestAgentsBadgeCount(t *testing.T) {
+	trueColor(t)
+	m := newTestModel(t, liveSrc("a", "b"))
+	tick(m)
+	if got := m.store.liveCount(); got != 2 {
+		t.Fatalf("liveCount = %d, want 2", got)
+	}
+	resize(m, 100, 30)
+	bar := ansi.Strip(m.renderActivityBar(m.layout().actBar))
+	row := strings.Split(bar, "\n")[int(actAgents)*2+1]
+	if !strings.Contains(row, "2") {
+		t.Fatalf("no count under the Agents icon: %q", row)
+	}
+	resize(m, 70, 24)
+	if hdr := ansi.Strip(m.headerLine()); !strings.Contains(hdr, "5 "+activityIcon(actAgents, m.icons())+"2") {
+		t.Fatalf("narrow top bar lacks the count: %q", hdr)
+	}
+}
+
+func TestAgentsBadgeNewClearsOnOpen(t *testing.T) {
+	src := liveSrc("a")
+	m := newTestModel(t, src)
+	src.stamp = "1"
+	tick(m)
+	if m.agentsNew {
+		t.Fatal("agentsNew set by the first listing")
+	}
+	setLive(src, "a", "b")
+	src.stamp = "2"
+	tick(m)
+	if !m.agentsNew {
+		t.Fatal("a new live session on SCM did not set agentsNew")
+	}
+	m.switchActivity(actAgents)
+	if m.agentsNew {
+		t.Fatal("opening Agents did not clear agentsNew")
+	}
+	setLive(src, "a", "b", "c")
+	src.stamp = "3"
+	tick(m)
+	if m.agentsNew {
+		t.Fatal("a new session set agentsNew while Agents is open")
+	}
+}
+
+func TestAgentsBadgeNotSetByWorktreeSwitch(t *testing.T) {
+	m, src, _, wt := twoWorktrees(t)
+	m.agentsNew = false
+	s := agent.Session{Runner: "claude", ID: "wt-live", Title: "wt", Live: true, Started: time.Now(), Updated: time.Now()}
+	src.byDir[wt] = []agent.Session{s}
+	src.snaps["wt-live"] = agent.Snapshot{Session: s}
+	drain(m, m.switchRepo(wt))
+	tick(m)
+	if _, ok := m.store.session("wt-live"); !ok {
+		t.Fatal("the session of the new worktree is not listed")
+	}
+	if m.agentsNew {
+		t.Fatal("a worktree switch lit the badge")
+	}
+}
+
+func TestNarrowBoundsWithBadge(t *testing.T) {
+	trueColor(t)
+	plain := narrowActivityBounds(70, iconsUnicode, 0)
+	with := narrowActivityBounds(70, iconsUnicode, 2)
+	if with[actAgents].end-with[actAgents].start != plain[actAgents].end-plain[actAgents].start+1 {
+		t.Fatalf("Agents label not widened: %+v vs %+v", with[actAgents], plain[actAgents])
+	}
+	for a := actAgents + 1; a < numActivities; a++ {
+		if with[a].start != plain[a].start+1 {
+			t.Fatalf("view %d start %d, want %d", a, with[a].start, plain[a].start+1)
+		}
+	}
+	m := newTestModel(t, liveSrc("a", "b"))
+	tick(m)
+	resize(m, 70, 24)
+	b := narrowActivityBounds(m.w, m.icons(), m.store.liveCount())
+	pump(m, tea.MouseMsg{X: b[actAgents].end - 2, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if m.activity != actAgents {
+		t.Fatalf("click in the widened Agents label: activity=%v", m.activity)
+	}
+	// a column only the widened Agents bound covers
+	m.switchActivity(actSCM)
+	pump(m, tea.MouseMsg{X: b[actAgents].end - 1, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	if m.activity != actAgents {
+		t.Fatalf("click on the badge column: activity=%v", m.activity)
+	}
+	if last := actPlugins; last > actAgents {
+		pump(m, tea.MouseMsg{X: b[last].start + 1, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+		if m.activity != last {
+			t.Fatalf("click after the badge: activity=%v, want %v", m.activity, last)
+		}
+	}
+}
+
+func TestAgentsBadgeNewClearsOnOtherOpens(t *testing.T) {
+	src := liveSrc("a")
+	m := newTestModel(t, src)
+	src.stamp = "1"
+	tick(m)
+	setLive(src, "a", "b")
+	src.stamp = "2"
+	tick(m)
+	if !m.agentsNew {
+		t.Fatal("agentsNew not set")
+	}
+	s, _ := m.store.session("a")
+	m.openAgents(s)
+	if m.agentsNew {
+		t.Fatal("openAgents left agentsNew set")
+	}
+	m.agentsNew = true
+	m.jumpToStep(stepRef{sid: "a", node: rootID})
+	if m.agentsNew {
+		t.Fatal("jumpToStep left agentsNew set")
+	}
+}
+
+func TestNarrowBadgeHighlightWhenNew(t *testing.T) {
+	trueColor(t)
+	lbl := renderNarrowActivities(actSCM, 70, iconsUnicode, 2, true)
+	plain := renderNarrowActivities(actSCM, 70, iconsUnicode, 2, false)
+	warn := lipgloss.NewStyle().Foreground(ui.Warn).Bold(true).Render("2")
+	if !strings.Contains(lbl, warn) || strings.Contains(plain, warn) {
+		t.Fatalf("warn count: hot=%q plain=%q", lbl, plain)
+	}
+	if ansi.StringWidth(lbl) != ansi.StringWidth(plain) {
+		t.Fatal("highlight changed the width")
+	}
+	if got := renderNarrowActivities(actAgents, 70, iconsUnicode, 2, true); strings.Contains(got, warn) {
+		t.Fatal("active Agents is highlighted")
 	}
 }

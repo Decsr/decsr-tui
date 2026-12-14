@@ -70,7 +70,7 @@ func (m *Model) renderActivityBar(r rect) string {
 	railFocus := lipgloss.NewStyle().Foreground(ui.BrandCyan).Bold(true).Render("▐")
 
 	scmBadge := len(m.files.files)
-	agentLive := m.store.running()
+	agentLive := m.store.liveCount()
 
 	for row := 0; row < r.h; row++ {
 		lines[row] = railDim + "  "
@@ -112,8 +112,19 @@ func (m *Model) renderActivityBar(r rect) string {
 					badge = lipgloss.NewStyle().Foreground(ui.Warn).Render(lbl)
 				}
 			case actAgents:
-				if agentLive {
-					badge = lipgloss.NewStyle().Foreground(ui.BrandCyan).Render("● ")
+				if agentLive > 0 {
+					lbl := fmt.Sprintf("%d", min(agentLive, 99))
+					if len(lbl) == 1 {
+						lbl = lbl + " "
+					}
+					switch {
+					case ui.NoColor():
+						badge = lbl
+					case m.agentsNew:
+						badge = lipgloss.NewStyle().Foreground(ui.Warn).Bold(true).Render(lbl)
+					default:
+						badge = lipgloss.NewStyle().Foreground(ui.BrandCyan).Render(lbl)
+					}
 				}
 			}
 			lines[y+1] = rail + badge

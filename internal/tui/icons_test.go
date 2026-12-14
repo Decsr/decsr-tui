@@ -102,9 +102,9 @@ func TestSessionRowWidthPerIconSet(t *testing.T) {
 func TestNarrowActivityBoundsFollowIconSet(t *testing.T) {
 	trueColor(t)
 	for _, set := range []string{iconsUnicode, iconsNerd, iconsASCII} {
-		bs := narrowActivityBounds(70, set)
+		bs := narrowActivityBounds(70, set, 0)
 		for a := activityView(0); a < numActivities; a++ {
-			if w := bs[a].end - bs[a].start; w != lenW(narrowActivityLabel(a, set))+2 {
+			if w := bs[a].end - bs[a].start; w != lenW(narrowActivityLabel(a, set, 0))+2 {
 				t.Errorf("%s: bound %d is %d wide", set, a, w)
 			}
 		}

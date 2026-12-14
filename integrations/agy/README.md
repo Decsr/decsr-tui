@@ -26,7 +26,12 @@
   so each agy pane has its own dock.
 - The `SessionStart` and `PreInvocation` hooks write the `conversationId` of the
   hook input to that file (the id decsr-tui already uses for agy conversations).
-  decsr-tui shows only that conversation and switches when the id changes.
+  decsr-tui keeps that conversation first in the list, tagged `bound`, and
+  switches when the id changes; the other sessions of the repo are listed below
+  it, dimmed.
+- The hooks are recommended: decsr-tui also reads this file to follow the
+  session of the focused tmux pane exactly. Without them it guesses from the
+  pane's command and folder.
 - The `PreInvocation` hook answers a typed `/decsr-tui`, `/decsr-tui close` or
   `/decsr-tui toggle` itself and ends the turn, so the command costs zero model
   tokens. Without the hook, the `decsr-tui` skill runs `agy-deck` instead.

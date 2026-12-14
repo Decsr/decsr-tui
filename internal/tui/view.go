@@ -516,7 +516,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	// Narrow top bar hosts clickable Activity Bar icons on row 0.
 	if msg.Y == 0 && msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
 		if m.w < stackBelowW {
-			bounds := narrowActivityBounds(m.w, m.icons())
+			bounds := narrowActivityBounds(m.w, m.icons(), m.store.liveCount())
 			for a := activityView(0); a < numActivities; a++ {
 				if msg.X >= bounds[a].start && msg.X < bounds[a].end {
 					return m.switchActivity(a)

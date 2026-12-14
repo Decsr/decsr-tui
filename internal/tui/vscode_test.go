@@ -173,7 +173,7 @@ func TestGalaxyHeaderStarfieldAndPainting(t *testing.T) {
 
 	// Narrow mode must keep clickable icon bounds aligned.
 	resize(m, 70, 24)
-	bounds := narrowActivityBounds(70, iconsUnicode)
+	bounds := narrowActivityBounds(70, iconsUnicode, 0)
 	if len(bounds) != int(numActivities) || bounds[actCompare].start <= bounds[actSCM].end {
 		t.Fatalf("unexpected narrow activity bounds: %+v", bounds)
 	}

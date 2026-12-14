@@ -117,6 +117,7 @@ decsr-tui
 ```
 
 - Opens on **Source Control** (`3`), or automatically focuses **Agents** (`5`) with **follow mode on** if a live session is running in the repo.
+- You can start it before any agent runs: a session that starts later, in this or another terminal window, appears within about a second. Without an agent pane in the tmux window, or outside tmux, a session that starts after startup is followed, whether follow was on or off.
 - Press `1`–`6` (or click the far-right Activity Bar) to switch views; press `Ctrl+B` to collapse/expand the right sidebar; press `Tab` / `←` / `→` to move focus between the Left Preview and Right Sidebar.
 - Press `Ctrl+P` (or `:`) for the fuzzy Command Palette, `?` for keybindings, and `q` to quit.
 
@@ -190,6 +191,10 @@ decsr-tui --session 3f2a
 decsr-tui --dock --session-file /tmp/active-session-id
 ```
 
+A dock opened with `--session-file` lists every session of the repo: the bound session first, tagged `· bound`, and the others dimmed but still selectable. Press `f` to return to following.
+
+Inside tmux (not on Windows), decsr-tui also follows the pane you focus, in any mode: switching to a pane that runs `claude`, `codex`, `opencode`, or `agy` shows that pane's session (a new session in the same pane, for example after `/clear`, is followed too). Browsing the list pauses following; it resumes when you focus a different agent pane, when that pane's session changes, or when you press `f`. The `claude` and `agy` hooks from [`integrations`](integrations/claude/README.md) make this exact; without them decsr-tui guesses from the pane's command and folder.
+
 **Claude Code:** the `/decsr-tui` slash command opens the dock in a tmux pane beside Claude, bound to that Claude session (it follows `/clear` and `/resume`, and closes when Claude exits). Setup: [`integrations/claude`](integrations/claude/README.md).
 
 **Antigravity CLI (`agy`):** typing `/decsr-tui` opens the dock in a tmux pane beside `agy`, bound to that conversation, with zero model tokens (it closes when `agy` exits). Setup: [`integrations/agy`](integrations/agy/README.md).
@@ -206,7 +211,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 | `repo-dir` | Repository to open (default: current directory). |
 | `--dock` | Compact Flight Deck layout starting on **Agents** (`5`) with follow enabled. |
 | `--session <id>` | Open and follow the session whose ID starts with `<id>`. |
-| `--session-file <file>` | Track only the single active session ID (and subagents) written to `<file>`. |
+| `--session-file <file>` | Bind the dock to the session ID written to `<file>` (shown first); other sessions of the repo are listed below it. |
 | `--config <file>` | Config path (default: `$DECSR_TUI_CONFIG` or `<user config dir>/decsr-tui/config.yml`). |
 | `--theme <mode>` | `auto`, `galaxy`, `dark`, or `light`. Overrides `config.yml`. |
 | `--icons <set>` | `unicode` (default), `nerd` or `ascii`. Overrides `config.yml`. `nerd` needs a Nerd Font such as "MonaspiceKr Nerd Font Mono". |
@@ -252,7 +257,7 @@ Full keybinding reference: [`doc/tui.md`](doc/tui.md).
 | **agy** *(Antigravity CLI)* | `✦` | `$AGY_DATA_DIR` or `~/.gemini/antigravity-cli` (`conversation_summaries.db` RO + `brain/*/transcript.jsonl`) | Verified on real sessions |
 | **codex** | `◎` | `$CODEX_HOME/sessions` or `~/.codex/sessions` / `%USERPROFILE%\.codex\sessions` | Built from upstream rollout format |
 
-Sessions are matched by working directory across **every worktree** of the repository.
+Sessions are matched by working directory across **every worktree** of the repository, including sessions started in a subdirectory of the repo or of a worktree. Ended sessions with no activity for 24 hours are hidden.
 
 <p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
 
@@ -260,6 +265,7 @@ Sessions are matched by working directory across **every worktree** of the repos
 
 - **Strictly read-only on agents & extensions:** Never starts, drives, retries, or messages any agent CLI. SQLite databases (`opencode.db`, `conversation_summaries.db`) open with `mode=ro` and `query_only(1)`.
 - **Zero credential access & automatic MCP secret redaction:** Never opens `.credentials.json`, `auth.json`, or keychains. In the **Plugins** view (`6`), `mcp_config.json` exposes server names, commands, URLs (query strings stripped), and sorted `env` **key names only** — secret values, tokens, and headers are always replaced with `<redacted>`.
+- **tmux and hook files:** Inside tmux, decsr-tui runs `tmux list-panes` for its own window only (pane id, active flag, running command, folder, tmux server start time; nothing is sent to a pane). In any mode inside tmux (not on Windows) it also reads the session id from `/tmp/claude-deck-<n>.session` and `/tmp/agy-deck-<n>.session` for the panes of that window that run `claude` or `agy`; these files are written by the hook scripts of [`integrations`](integrations/claude/README.md). Claude sessions are found by listing the names under `~/.claude/projects`; the transcripts of project folders whose name shares the repo's prefix (for example `/a/b-c` for `/a/b`) are read too, only to check the folder, and then dropped.
 - **Zero background network traffic:** Only standard `git` remote commands explicitly triggered by you (`f` fetch, `p` pull, `P` push, remote delete) touch the network.
 - **Terminal-safe rendering:** Strips control sequences and ANSI escapes from untrusted text before drawing.
 
@@ -300,7 +306,7 @@ customCommands:
 <details>
 <summary><b>Common questions &amp; fixes (empty sessions, colours, PATH, uninstall)</b></summary>
 
-- **Empty Agents panel:** Sessions match your repository working directory (including linked worktrees). Ensure `decsr-tui` opened the matching repo directory and your runner is enabled under `agents:`.
+- **Empty Agents panel:** Sessions match your repository working directory (including linked worktrees and subdirectories). Ensure `decsr-tui` opened the matching repo directory and your runner is enabled under `agents:`.
 - **Colours or glyphs:** Use a truecolor terminal (on Windows, prefer **Windows Terminal**). Set `--theme galaxy` / `--theme dark` / `--theme light`, `--icons nerd` (with a Nerd Font) / `--icons ascii`, or `NO_COLOR=1` (switches Activity Bar icons to clean ASCII `E S G C A P`).
 - **`command not found`:** Add `~/.local/bin` (Linux/macOS) or `%LOCALAPPDATA%\Programs\decsr-tui` (Windows) to your `PATH`.
 - **Uninstall:** Remove `~/.local/bin/decsr-tui` (Linux/macOS) or `%LOCALAPPDATA%\Programs\decsr-tui\decsr-tui.exe` (Windows), or `rm -f "$(go env GOPATH)/bin/decsr-tui"` if installed with `go install`. Optional config lives at `~/.config/decsr-tui` / `~/Library/Application Support/decsr-tui` / `%AppData%\decsr-tui`.

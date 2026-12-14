@@ -12,8 +12,6 @@ agent.
   `config.yml` can override.
 - **One pass for several directories.** List sessions across multiple
   worktrees in one pass per watcher.
-- **Sessions started in a subdirectory.** Match sessions whose `cwd` is a
-  subdirectory of the repository.
 
 ## Git & TUI
 

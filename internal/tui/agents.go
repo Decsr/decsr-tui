@@ -577,6 +577,7 @@ func (m *Model) followAgents() {
 func (m *Model) openAgents(s agent.Session) tea.Cmd {
 	m.agents.pin = s.ID
 	m.activity, m.sidebarOpen = actAgents, true
+	m.agentsNew = false
 	m.focus, m.mainFocus = pAgent, false
 	m.agents.drill = nil
 	m.store.unfolded[s.ID] = true

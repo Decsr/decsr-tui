@@ -158,6 +158,7 @@ type Model struct {
 	focusSID    string                  // the session of the last focus result
 	paneHooks   map[string]string       // the last hook id of each pane
 	gone        map[string]bool         // hook ids that vanished from their pane
+	agentsNew   bool                    // a session started since Agents was last open
 	switched    bool                    // the next listing is the first of a new worktree
 	focusing    bool                    // a pane check is in flight
 	agentPanes  bool                    // the last listing found another pane that runs an agent
@@ -818,6 +819,9 @@ func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree)
 			fresh = s
 		}
 	}
+	if fresh != nil && m.started && !switched && m.activity != actAgents {
+		m.agentsNew = true
+	}
 	m.store.top = m.dockSession
 	m.store.setSessions(ss)
 	if m.opts.SessionFile != "" && m.dockSession != "" {
@@ -1024,6 +1028,9 @@ func (m *Model) switchActivity(a activityView) tea.Cmd {
 		return nil
 	}
 	m.activity = a
+	if a == actAgents {
+		m.agentsNew = false
+	}
 	m.sidebarOpen = true
 	m.mainFocus = false
 	m.userMoved = true

@@ -1,8 +1,9 @@
 # Dock decsr-tui beside Claude Code
 
 `/decsr-tui` opens `decsr-tui --dock` in a slim tmux pane on the right of the
-Claude Code pane, bound 1:1 to that Claude session: the dock follows the
-session after `/clear` and `/resume`, and closes when Claude exits.
+Claude Code pane, bound to that Claude session: the dock follows the session
+after `/clear` and `/resume`, and closes when Claude exits. It lists the other
+sessions of the repo too, with the bound one on top.
 
 ```
 ┌──────────────────────────────┬──────────────┐
@@ -27,8 +28,12 @@ session after `/clear` and `/resume`, and closes when Claude exits.
   its slash-command shells all inherit, so each Claude pane has its own dock.
 - The `SessionStart` and `UserPromptSubmit` hooks write the `session_id` of the
   hook input to that file (the id is the name of the transcript in
-  `~/.claude/projects`, which decsr-tui already reads). decsr-tui shows only
-  that session and switches when the id changes.
+  `~/.claude/projects`, which decsr-tui already reads). decsr-tui keeps that
+  session first in the list, tagged `bound`, and switches when the id changes;
+  the other sessions of the repo are listed below it, dimmed.
+- The hooks are recommended: decsr-tui also reads this file to follow the
+  session of the focused tmux pane exactly. Without them it guesses from the
+  pane's command and folder.
 - The `SessionEnd` hook closes the dock and removes the files, except after
   `/clear`, which starts the next session in the same pane.
 - The dock opens only when you run `/decsr-tui`. Nothing starts Claude or talks

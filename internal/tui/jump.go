@@ -13,6 +13,7 @@ import (
 // on the Steps tab, the cursor on the step, follow off.
 func (m *Model) jumpToStep(r stepRef) tea.Cmd {
 	m.activity, m.sidebarOpen = actAgents, true
+	m.agentsNew = false
 	m.focus, m.mainFocus = pAgent, false
 	m.agents.follow = false
 	m.store.unfolded[r.sid] = true

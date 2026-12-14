@@ -9,8 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `icons` setting in `config.yml` and `--icons unicode|nerd|ascii` flag: `nerd` uses Codicons (needs a Nerd Font), `ascii` plain letters. The set drives the Activity Bar icons and the agent runner glyphs.
+- Session sync: a new session appears within about one agent tick in every worktree, and sessions started in a subdirectory of the repo or a worktree are matched (all four runners).
+- Inside tmux, the dock follows the session of the focused pane (read from the `claude-deck` / `agy-deck` hook files, else guessed from the pane's command and folder).
+- The Agents icon shows the number of live sessions, highlighted when a session started since you last opened Agents.
 
 ### Changed
+- A dock opened with `--session-file` lists every session of the repo, the bound session first with a `· bound` tag.
+- Sessions that ended over 24 hours ago are hidden (the bound, pinned, and `--session` sessions are kept).
 - New default Activity Bar icons (`≡ ◉ ± ⇄ ⊚ ⊞`) and brighter inactive icons.
 
 ## [0.7.1] - 2026-12-14

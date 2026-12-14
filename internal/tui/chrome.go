@@ -54,13 +54,19 @@ func (m *Model) activeNotice() (notice, bool) {
 
 type tabBound struct{ start, end int }
 
-func narrowActivityLabel(a activityView, icons string) string {
-	return fmt.Sprintf("%d %s", int(a)+1, activityIcon(a, icons))
+// narrowActivityLabel is the label of one icon; the Agents icon carries the
+// count of live sessions when badge is above 0.
+func narrowActivityLabel(a activityView, icons string, badge int) string {
+	lbl := fmt.Sprintf("%d %s", int(a)+1, activityIcon(a, icons))
+	if a == actAgents && badge > 0 {
+		lbl += fmt.Sprintf("%d", min(badge, 99))
+	}
+	return lbl
 }
 
 // narrowActivityBounds returns the [start, end) screen X columns of the compact
 // top-bar activity icons when m.w < stackBelowW.
-func narrowActivityBounds(w int, icons string) [numActivities]tabBound {
+func narrowActivityBounds(w int, icons string, badge int) [numActivities]tabBound {
 	var bs [numActivities]tabBound
 	if w >= stackBelowW {
 		return bs
@@ -71,7 +77,7 @@ func narrowActivityBounds(w int, icons string) [numActivities]tabBound {
 		if a > 0 {
 			x++
 		}
-		tw := lenW(narrowActivityLabel(a, icons))
+		tw := lenW(narrowActivityLabel(a, icons, badge))
 		if !compact {
 			tw += 2
 		}
@@ -81,22 +87,35 @@ func narrowActivityBounds(w int, icons string) [numActivities]tabBound {
 	return bs
 }
 
-func renderNarrowActivities(active activityView, w int, icons string) string {
+// warnCount styles the badge count of a new session.
+func warnCount(s string) string {
+	return lipgloss.NewStyle().Foreground(ui.Warn).Bold(true).Render(s)
+}
+
+func renderNarrowActivities(active activityView, w int, icons string, badge int, hot bool) string {
 	parts := make([]string, numActivities)
 	compact := w < 42
 	for a := activityView(0); a < numActivities; a++ {
-		lbl := narrowActivityLabel(a, icons)
+		lbl := narrowActivityLabel(a, icons, badge)
+		count := ""
+		if a == actAgents && badge > 0 {
+			count = fmt.Sprintf("%d", min(badge, 99))
+		}
 		switch {
 		case compact && a == active && ui.NoColor():
 			parts[a] = ">" + lbl
 		case compact && a == active:
 			parts[a] = lipgloss.NewStyle().Background(ui.BrandBlue).Foreground(ui.PanelInk).Bold(true).Render(lbl)
+		case compact && a == actAgents && hot && badge > 0 && !ui.NoColor():
+			parts[a] = sDim.Render(lbl[:len(lbl)-len(count)]) + warnCount(count)
 		case compact:
 			parts[a] = sDim.Render(lbl)
 		case a == active && ui.NoColor():
 			parts[a] = "[" + lbl + "]"
 		case a == active:
 			parts[a] = chip(lbl, ui.BrandBlue)
+		case a == actAgents && hot && badge > 0 && !ui.NoColor():
+			parts[a] = sDim.Render(" "+lbl[:len(lbl)-len(count)]) + warnCount(count) + sDim.Render(" ")
 		default:
 			parts[a] = sDim.Render(" " + lbl + " ")
 		}
@@ -110,7 +129,7 @@ func renderNarrowActivities(active activityView, w int, icons string) string {
 func (m *Model) headerLine() string {
 	var left string
 	if m.w < stackBelowW {
-		left = renderNarrowActivities(m.activity, m.w, m.icons())
+		left = renderNarrowActivities(m.activity, m.w, m.icons(), m.store.liveCount(), m.agentsNew)
 	} else {
 		left = ui.Wordmark("DECSR")
 		if m.activity < numActivities {
