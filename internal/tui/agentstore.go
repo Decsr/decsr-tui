@@ -24,6 +24,7 @@ type trackedSession struct {
 type agentStore struct {
 	src      agent.Source
 	sessions []agent.Session            // newest first, as the source lists them
+	top      string                     // the session listed first, live or not
 	tracked  map[string]*trackedSession // by session id
 	unfolded map[string]bool            // by session id
 	seen     map[string]bool            // sessions that already got their first fold state
@@ -45,7 +46,7 @@ func newAgentStore(src agent.Source) *agentStore {
 	}
 }
 
-// setSessions replaces the list: live sessions first, the one that started
+// setSessions replaces the list: the top session first, then live sessions, the one that started
 // last on top, then the others in the order listed. A session seen for the
 // first time starts unfolded when it is live. A session that was listed and is
 // absent stays, with its state, for one more list; absent twice in a row it is
@@ -63,6 +64,9 @@ func (s *agentStore) setSessions(ss []agent.Session) {
 	all := append([]agent.Session(nil), ss...)
 	sort.SliceStable(all, func(i, j int) bool {
 		a, b := all[i], all[j]
+		if s.top != "" && (a.ID == s.top) != (b.ID == s.top) {
+			return a.ID == s.top
+		}
 		if a.Live != b.Live {
 			return a.Live
 		}
@@ -88,22 +92,6 @@ func (s *agentStore) setSessions(ss []agent.Session) {
 		}
 	}
 	s.sessions = all
-}
-
-// scopeTo drops every session other than id immediately (no grace refresh).
-func (s *agentStore) scopeTo(id string) {
-	var kept []agent.Session
-	for _, x := range s.sessions {
-		if x.ID == id && id != "" {
-			kept = append(kept, x)
-			continue
-		}
-		delete(s.missed, x.ID)
-		delete(s.tracked, x.ID)
-		delete(s.unfolded, x.ID)
-		delete(s.seen, x.ID)
-	}
-	s.sessions = kept
 }
 
 // session returns the freshest known state of a session: the snapshot's when

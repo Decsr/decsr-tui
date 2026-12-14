@@ -198,7 +198,7 @@ func (m *Model) emptyText(id panelID) string {
 		}
 		if m.opts.SessionFile != "" {
 			if m.dockSession == "" {
-				return "waiting for current agy session..."
+				return "waiting for the current " + m.deckSessionWord() + "session..."
 			}
 			return "loading current session..."
 		}
@@ -277,7 +277,7 @@ func (m *Model) emptyLines(id panelID) []string {
 		}
 		if m.opts.SessionFile != "" {
 			if m.dockSession == "" {
-				return []string{"  " + sDim.Render("Waiting for current agy session...")}
+				return []string{"  " + sDim.Render("Waiting for the current "+m.deckSessionWord()+"session...")}
 			}
 			return []string{"  " + sDim.Render("Loading current session...")}
 		}

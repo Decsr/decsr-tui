@@ -253,15 +253,25 @@ func (m *Model) sessionItem(r agentRow, w int) item {
 	prefix := sDim.Render(fold) + " " + dot + " " + runnerBadge(r.node.runner, m.icons()) + " "
 	plain := r.node.runner + " " + title
 	chip := m.homeChip(s.ID)
+	bound := ""
+	if m.opts.SessionFile != "" && s.ID == m.dockSession {
+		bound = sDim.Render(" · bound")
+	}
 	if chip != "" {
 		plain += " " + ansi.Strip(chip)
-		title = fitTitle(title, prefix, chip, right, max(w, 1))
+	}
+	if chip != "" || bound != "" {
+		title = fitTitle(title, prefix+bound, chip, right, max(w, 1))
 	}
 	titleStyle := sText
 	if active {
 		titleStyle = sText.Bold(true)
 	}
+	if m.opts.SessionFile != "" && s.ID != m.dockSession {
+		titleStyle = sDim
+	}
 	left := prefix + titleStyle.Render(title)
+	left += bound
 	if chip != "" {
 		left += " " + chip
 	}
@@ -318,6 +328,9 @@ func (m *Model) nodeItem(rows []agentRow, i, w int) item {
 func (m *Model) toggleFollow() {
 	m.agents.follow = !m.agents.follow
 	m.agents.pin = ""
+	if m.agents.follow && m.opts.SessionFile != "" {
+		m.agents.pin = m.dockSession
+	}
 	if m.agents.follow {
 		m.say(ui.ResultInfo, "follow on: the newest running node stays selected")
 		m.followAgents()
@@ -574,4 +587,26 @@ func (m *Model) stripNodes() []wnode {
 		return nil
 	}
 	return m.store.nodes(r.sid)
+}
+
+// deckRunner names the agent a dock session file belongs to, from its base
+// name: "claude" for claude-deck-*, "agy" for agy-deck-*, else "".
+func deckRunner(sessionFile string) string {
+	base := filepath.Base(sessionFile)
+	switch {
+	case strings.HasPrefix(base, "claude-deck-"):
+		return "claude"
+	case strings.HasPrefix(base, "agy-deck-"):
+		return "agy"
+	}
+	return ""
+}
+
+// deckSessionWord is the runner of the dock session file with a trailing
+// space, or "" when the file name does not say.
+func (m *Model) deckSessionWord() string {
+	if r := deckRunner(m.opts.SessionFile); r != "" {
+		return r + " "
+	}
+	return ""
 }

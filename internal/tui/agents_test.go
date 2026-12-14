@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Decsr/decsr-tui/internal/git"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
@@ -941,7 +942,7 @@ func TestDrillTabsKeepTheirCursor(t *testing.T) {
 	}
 }
 
-func TestSessionFileScopesAndSwitchesToActiveSession(t *testing.T) {
+func TestSessionFileListsEverySessionAndSwitchesPin(t *testing.T) {
 	now := time.Now()
 	s1 := agent.Session{Runner: "agy", ID: "sess-a", Title: "Session A", Live: true, Updated: now}
 	s2 := agent.Session{Runner: "agy", ID: "sess-b", Title: "Session B", Live: true, Updated: now.Add(time.Second)}
@@ -961,15 +962,115 @@ func TestSessionFileScopesAndSwitchesToActiveSession(t *testing.T) {
 	m.opts.SessionFile = sf
 	m.w, m.h = 45, 40
 	pump(m, agentTickMsg{})
-	if len(m.store.sessions) != 1 || m.store.sessions[0].ID != "sess-a" {
-		t.Fatalf("scoped sessions = %+v, want only sess-a", m.store.sessions)
+	if len(m.store.sessions) != 2 || m.store.sessions[0].ID != "sess-a" || m.agents.pin != "sess-a" {
+		t.Fatalf("sessions = %+v pin %q, want both, sess-a first and pinned", m.store.sessions, m.agents.pin)
 	}
 	// Switch active session in the session file (like /new or /resume in agy).
 	if err := os.WriteFile(sf, []byte("sess-b\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	pump(m, agentTickMsg{})
-	if len(m.store.sessions) != 1 || m.store.sessions[0].ID != "sess-b" {
-		t.Fatalf("after switch sessions = %+v, want only sess-b", m.store.sessions)
+	if len(m.store.sessions) != 2 || m.store.sessions[0].ID != "sess-b" || m.agents.pin != "sess-b" {
+		t.Fatalf("after switch sessions = %+v pin %q, want both, sess-b first and pinned", m.store.sessions, m.agents.pin)
+	}
+}
+
+func TestBoundDockListsEverySession(t *testing.T) {
+	now := time.Now()
+	a := agent.Session{Runner: "claude", ID: "sess-a", Title: "Alpha", Live: true, Started: now, Updated: now}
+	b := agent.Session{Runner: "claude", ID: "sess-b", Title: "Bravo", Started: now.Add(-time.Hour), Updated: now.Add(-time.Hour)}
+	c := agent.Session{Runner: "claude", ID: "sess-c", Title: "Charlie", Started: now.Add(-2 * time.Hour), Updated: now.Add(-2 * time.Hour)}
+	src := &fakeSource{
+		sessions: []agent.Session{a, b, c},
+		snaps:    map[string]agent.Snapshot{"sess-a": {Session: a}, "sess-b": {Session: b}, "sess-c": {Session: c}},
+	}
+	sf := filepath.Join(t.TempDir(), "claude-deck-5.session")
+	if err := os.WriteFile(sf, []byte("sess-b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestModel(t, src)
+	m.opts.Dock = true
+	m.opts.SessionFile = sf
+	m.w, m.h = 60, 40
+	pump(m, agentTickMsg{})
+	var ids []string
+	for _, s := range m.store.sessions {
+		ids = append(ids, s.ID)
+	}
+	if got := strings.Join(ids, ","); got != "sess-b,sess-a,sess-c" {
+		t.Fatalf("order %s, want sess-b,sess-a,sess-c", got)
+	}
+	press(m, "5")
+	out := ansi.Strip(m.View())
+	for _, want := range []string{"Alpha", "Bravo", "Charlie"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("tree lacks %s:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "· bound"); n != 1 {
+		t.Fatalf("%d bound marks:\n%s", n, out)
+	}
+}
+
+func TestDeckRunner(t *testing.T) {
+	for in, want := range map[string]string{
+		"/tmp/claude-deck-5.session": "claude",
+		"/tmp/agy-deck-5.session":    "agy",
+		"/x/f":                       "",
+	} {
+		if got := deckRunner(in); got != want {
+			t.Errorf("deckRunner(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// boundDock is a dock over a bound live session "sess-b" titled title and a
+// second live session "sess-a", both with a running subagent.
+func boundDock(t *testing.T, title string, w int) (*Model, *fakeSource) {
+	t.Helper()
+	now := time.Now()
+	a := agent.Session{Runner: "claude", ID: "sess-a", Title: "Alpha", Live: true, Started: now, Updated: now}
+	b := agent.Session{Runner: "claude", ID: "sess-b", Title: title, Live: true, Started: now.Add(-time.Hour), Updated: now}
+	src := &fakeSource{
+		sessions: []agent.Session{a, b},
+		snaps:    map[string]agent.Snapshot{"sess-a": {Session: a}, "sess-b": {Session: b}},
+	}
+	addRunningSub(src, "sess-a", "sa1")
+	addRunningSub(src, "sess-b", "sb1")
+	sf := filepath.Join(t.TempDir(), "claude-deck-5.session")
+	if err := os.WriteFile(sf, []byte("sess-b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestModel(t, src)
+	m.opts.Dock = true
+	m.opts.SessionFile = sf
+	m.w, m.h = w, 40
+	pump(m, agentTickMsg{})
+	return m, src
+}
+
+func TestBoundMarkSurvivesLongTitle(t *testing.T) {
+	m, _ := boundDock(t, "Refactor the agent store so the dock lists every session", 45)
+	press(m, "5")
+	if out := ansi.Strip(m.View()); !strings.Contains(out, "· bound") {
+		t.Fatalf("bound mark cut away:\n%s", out)
+	}
+}
+
+func TestBoundMarkAndChipSurviveLongTitle(t *testing.T) {
+	m, _ := boundDock(t, "Refactor the agent store so the dock lists every session", 45)
+	m.where = map[string]git.Worktree{"sess-b": {Branch: "feat", Path: filepath.Join(m.repo.Dir, "..", "elsewhere")}}
+	press(m, "5")
+	out := ansi.Strip(m.View())
+	if !strings.Contains(out, "· bound") || !strings.Contains(out, "[feat]") {
+		t.Fatalf("bound mark or chip cut away:\n%s", out)
+	}
+}
+
+func TestDockFollowToggleKeepsBoundPin(t *testing.T) {
+	m, _ := boundDock(t, "Bravo", 60)
+	press(m, "5", "f", "f")
+	if m.agents.pin != "sess-b" || !strings.HasPrefix(selKey(m), "sess-b") {
+		t.Fatalf("pin %q selection %q, want the bound session", m.agents.pin, selKey(m))
 	}
 }

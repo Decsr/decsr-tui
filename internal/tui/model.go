@@ -728,7 +728,6 @@ func (m *Model) refreshSessionFile() bool {
 		return false
 	}
 	m.dockSession = id
-	m.store.scopeTo(id)
 	m.agents.drill = nil
 	m.agents.follow = true
 	m.agents.pin = id
@@ -770,19 +769,7 @@ func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree)
 		}
 	}
 	ss = recentSessions(ss, m.now(), keep...)
-	if m.opts.SessionFile != "" {
-		m.store.scopeTo(m.dockSession)
-		var only []agent.Session
-		if m.dockSession != "" {
-			for _, s := range ss {
-				if s.ID == m.dockSession {
-					only = append(only, s)
-					break
-				}
-			}
-		}
-		ss = only
-	}
+	m.store.top = m.dockSession
 	m.store.setSessions(ss)
 	if m.opts.SessionFile != "" && m.dockSession != "" {
 		m.store.unfolded[m.dockSession] = true
