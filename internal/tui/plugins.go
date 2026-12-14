@@ -152,7 +152,7 @@ func (m *Model) pluginsItems(w int) []item {
 		for i, r := range m.cfg.Agents {
 			rk := pluginChildKey(pSecWatchers, r, i)
 			p.meta[rk] = pluginRowMeta{sec: pSecWatchers, idx: i}
-			g := lipgloss.NewStyle().Foreground(runnerColor(r)).Render(runnerGlyph(r, iconsUnicode))
+			g := lipgloss.NewStyle().Foreground(runnerColor(r)).Render(runnerGlyph(r, m.icons()))
 			out = append(out, item{key: rk, plain: "  " + r, styled: "  " + g + " " + sText.Render(r)})
 		}
 	}
@@ -332,7 +332,7 @@ func (m *Model) wantPlugins() want {
 			ident: fmt.Sprintf("plug:watcher:%s:%d:%d", r, count, live),
 			title: "Watcher · " + r,
 			secs: []section{{
-				label: runnerGlyph(r, iconsUnicode) + " " + r,
+				label: runnerGlyph(r, m.icons()) + " " + r,
 				text:  fmt.Sprintf("Enabled in config.yml\nSessions in repo: %d (%d live)\nRead-only session watcher (doc/provider-policy.md).", count, live),
 			}},
 		}

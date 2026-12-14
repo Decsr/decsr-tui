@@ -24,25 +24,30 @@ const (
 type activityMeta struct {
 	short string
 	title string
-	glyph string
+	glyph string // unicode
+	nerd  string // Codicons, needs a Nerd Font
 	ascii string
 }
 
 var activitySpecs = [numActivities]activityMeta{
-	actExplorer: {"Explorer", "EXPLORER", "▤", "E"},
-	actSearch:   {"Search", "SEARCH", "◉", "S"},
-	actSCM:      {"Source Control", "SOURCE CONTROL", "±", "G"},
-	actCompare:  {"Compare", "COMPARE", "◧", "C"},
-	actAgents:   {"Agents", "AGENTS", "◆", "A"},
-	actPlugins:  {"Plugins", "PLUGINS & TOOLS", "❖", "P"},
+	actExplorer: {"Explorer", "EXPLORER", "≡", "\ueaf0", "E"},             // nf-cod-files
+	actSearch:   {"Search", "SEARCH", "◉", "\uea6d", "S"},                 // nf-cod-search
+	actSCM:      {"Source Control", "SOURCE CONTROL", "±", "\uea68", "G"}, // nf-cod-source_control
+	actCompare:  {"Compare", "COMPARE", "⇄", "\ueafd", "C"},               // nf-cod-git_compare
+	actAgents:   {"Agents", "AGENTS", "⊚", "\uec20", "A"},                 // nf-cod-robot
+	actPlugins:  {"Plugins", "PLUGINS & TOOLS", "⊞", "\ueae6", "P"},       // nf-cod-extensions
 }
 
-func activityIcon(a activityView) string {
+// activityIcon is the icon of a view in an icon set; NO_COLOR forces ascii.
+func activityIcon(a activityView, icons string) string {
 	if a < 0 || a >= numActivities {
 		return "?"
 	}
-	if ui.NoColor() {
+	if ui.NoColor() || icons == iconsASCII {
 		return activitySpecs[a].ascii
+	}
+	if icons == iconsNerd {
+		return activitySpecs[a].nerd
 	}
 	return activitySpecs[a].glyph
 }
@@ -77,7 +82,7 @@ func (m *Model) renderActivityBar(r rect) string {
 			break
 		}
 		active := m.activity == a
-		icon := activityIcon(a)
+		icon := activityIcon(a, m.icons())
 		if ui.NoColor() {
 			if active {
 				lines[y] = "[" + icon + "]"
@@ -87,7 +92,7 @@ func (m *Model) renderActivityBar(r rect) string {
 		} else if active {
 			lines[y] = railFocus + lipgloss.NewStyle().Foreground(ui.BrandCyan).Background(ui.Sel).Bold(true).Render(icon+" ")
 		} else {
-			lines[y] = railDim + lipgloss.NewStyle().Foreground(ui.Muted).Render(icon) + " "
+			lines[y] = railDim + lipgloss.NewStyle().Foreground(ui.IconDim).Render(icon) + " "
 		}
 
 		// Optional second line under the icon: compact badge (changed count / live dot).

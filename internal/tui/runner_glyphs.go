@@ -34,6 +34,16 @@ var runnerGlyphs = map[string]runnerGlyphSet{
 
 var runnerGlyphUnknown = runnerGlyphSet{"·", "[?]", ""}
 
+// icons is the icon set of the config or --icons: unicode, nerd or ascii;
+// empty or unknown is unicode.
+func (m *Model) icons() string {
+	switch m.cfg.Icons {
+	case iconsNerd, iconsASCII:
+		return m.cfg.Icons
+	}
+	return iconsUnicode
+}
+
 // runnerKey normalises a runner name; the empty runner is the default, opencode.
 func runnerKey(runner string) string {
 	if runner == "" {

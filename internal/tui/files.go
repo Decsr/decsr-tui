@@ -96,7 +96,7 @@ func fileRow(f *git.File, indent, name string) item {
 // marked puts the mark of path, when it has one, at the right edge of a w-cell file row.
 func (m *Model) marked(it item, path string, w int) item {
 	if r, ok := m.links.files[path]; ok {
-		it.styled = splitRow(it.styled, markOf(r), w)
+		it.styled = splitRow(it.styled, markOf(r, m.icons()), w)
 	}
 	return it
 }

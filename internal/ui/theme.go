@@ -15,14 +15,15 @@ import (
 // Theme tokens. Each is an adaptive colour, so one switch (Apply) flips every
 // style built from them.
 var (
-	Text   = lipgloss.AdaptiveColor{Dark: "#d5e0f7", Light: "#1f2937"} // titles, body
-	Muted  = lipgloss.AdaptiveColor{Dark: "#8a9bc2", Light: "#6b7280"} // labels, metadata, hints
-	Border = lipgloss.AdaptiveColor{Dark: "#22335a", Light: "#d0d7e2"} // dividers, card borders
-	Accent = lipgloss.AdaptiveColor{Dark: "#4a86ff", Light: "#3b5bdb"} // brand, focus, running
-	OK     = lipgloss.AdaptiveColor{Dark: "#6ff2b4", Light: "#2f9e44"} // done, + lines
-	Warn   = lipgloss.AdaptiveColor{Dark: "#ffd166", Light: "#b7791f"} // waiting, needs you, budget
-	Fail   = lipgloss.AdaptiveColor{Dark: "#ff5c7a", Light: "#d6336c"} // failed, - lines
-	Sel    = lipgloss.AdaptiveColor{Dark: "#1c2b4d", Light: "#e7ecfb"} // background of the selected row or card
+	Text    = lipgloss.AdaptiveColor{Dark: "#d5e0f7", Light: "#1f2937"} // titles, body
+	Muted   = lipgloss.AdaptiveColor{Dark: "#8a9bc2", Light: "#6b7280"} // labels, metadata, hints
+	Border  = lipgloss.AdaptiveColor{Dark: "#22335a", Light: "#d0d7e2"} // dividers, card borders
+	Accent  = lipgloss.AdaptiveColor{Dark: "#4a86ff", Light: "#3b5bdb"} // brand, focus, running
+	OK      = lipgloss.AdaptiveColor{Dark: "#6ff2b4", Light: "#2f9e44"} // done, + lines
+	Warn    = lipgloss.AdaptiveColor{Dark: "#ffd166", Light: "#b7791f"} // waiting, needs you, budget
+	Fail    = lipgloss.AdaptiveColor{Dark: "#ff5c7a", Light: "#d6336c"} // failed, - lines
+	Sel     = lipgloss.AdaptiveColor{Dark: "#1c2b4d", Light: "#e7ecfb"} // background of the selected row or card
+	IconDim = lipgloss.AdaptiveColor{Dark: "#b0bedc", Light: "#454e5c"} // inactive Activity Bar icons
 
 	// Galaxy surface colours matching Decsr Code.
 	GalaxyBg      = lipgloss.Color("#0b1426")

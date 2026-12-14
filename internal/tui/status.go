@@ -125,7 +125,7 @@ func (m *Model) sessionsLabel(live, w int) string {
 	}
 	label := "Sessions"
 	for _, r := range order {
-		label += fmt.Sprintf(" · %s %d live %d idle", runnerBadge(r, iconsUnicode), counts[r].live, counts[r].idle)
+		label += fmt.Sprintf(" · %s %d live %d idle", runnerBadge(r, m.icons()), counts[r].live, counts[r].idle)
 	}
 	if lenW(label) > w {
 		return total
@@ -182,7 +182,7 @@ func (m *Model) dashSessionRows(w int) []string {
 		if n := m.nodesOf(s); n > 0 {
 			meta = plural(n, "node", "nodes") + " · " + meta
 		}
-		prefix := dot + " " + runnerBadge(runner, iconsUnicode) + " "
+		prefix := dot + " " + runnerBadge(runner, m.icons()) + " "
 		right := sDim.Render(meta)
 		chip := m.homeChip(s.ID)
 		if chip != "" {

@@ -250,7 +250,7 @@ func (m *Model) sessionItem(r agentRow, w int) item {
 	if active {
 		right = lipgloss.NewStyle().Foreground(ui.Accent).Render(m.spin.View()) + " " + right
 	}
-	prefix := sDim.Render(fold) + " " + dot + " " + runnerBadge(r.node.runner, iconsUnicode) + " "
+	prefix := sDim.Render(fold) + " " + dot + " " + runnerBadge(r.node.runner, m.icons()) + " "
 	plain := r.node.runner + " " + title
 	chip := m.homeChip(s.ID)
 	if chip != "" {

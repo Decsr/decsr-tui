@@ -44,6 +44,7 @@ type Config struct {
 		AgentMillis int `yaml:"agentMillis"`
 	} `yaml:"refresh"`
 	Theme          string   `yaml:"theme"` // auto (default) | galaxy | dark | light
+	Icons          string   `yaml:"icons"` // unicode (default) | nerd | ascii
 	Agents         []string `yaml:"agents"`
 	CustomCommands []Custom `yaml:"customCommands"`
 
@@ -113,6 +114,15 @@ func Load(path string) (Config, error) {
 		return Default(), fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil
+}
+
+// ValidIcons reports whether s is an icon set icons: accepts ("" counts as unicode).
+func ValidIcons(s string) bool {
+	switch s {
+	case "", "unicode", "nerd", "ascii":
+		return true
+	}
+	return false
 }
 
 func in(list []string, s string) bool {

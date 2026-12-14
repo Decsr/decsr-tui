@@ -124,12 +124,12 @@ decsr-tui
 
 | Key | Icon | View | Right Sidebar | Left Preview Pane |
 | :---: | :---: | --- | --- | --- |
-| `1` | `▤` (`E`) | **Explorer** | Full workfolder file/dir tree + git status badges (`.` toggles dotfiles) | Syntax-highlighted file viewer (`chroma`) with line numbers (`e` opens `$EDITOR`) |
+| `1` | `≡` (`E`) | **Explorer** | Full workfolder file/dir tree + git status badges (`.` toggles dotfiles) | Syntax-highlighted file viewer (`chroma`) with line numbers (`e` opens `$EDITOR`) |
 | `2` | `◉` (`S`) | **Search** | Live `git grep` input + grouped `path:line` matches | File preview jumped and marked (`▶`) at the selected match line |
 | `3` | `±` (`G`) | **Source Control** | Collapsible VS Code accordions (`STAGED`, `CHANGES`, `COMMITS`, `BRANCHES`, `STASH`) | Unified diff, interactive hunk/line staging, commit diff, rebase todo, or Workspace Summary when clean |
-| `4` | `◧` (`C`) | **Compare** | Base (`b`) ↔ Target (`t`) ref picker (`s` to swap) + changed files | Syntax-highlighted diff for the selected file between refs |
-| `5` | `◆` (`A`) | **Agents** | Live session & subagent tree across all worktrees (`space` fold, `f` follow) | Streaming agent steps, tool output, token/context meter, and file diffs |
-| `6` | `❖` (`P`) | **Plugins** | Collapsible `SKILLS`, `PLUGINS`, `MCP SERVERS`, `WATCHERS`, `CUSTOM COMMANDS` | Rendered `SKILL.md` / plugin README, redacted MCP config card, or runnable command (`Enter`) |
+| `4` | `⇄` (`C`) | **Compare** | Base (`b`) ↔ Target (`t`) ref picker (`s` to swap) + changed files | Syntax-highlighted diff for the selected file between refs |
+| `5` | `⊚` (`A`) | **Agents** | Live session & subagent tree across all worktrees (`space` fold, `f` follow) | Streaming agent steps, tool output, token/context meter, and file diffs |
+| `6` | `⊞` (`P`) | **Plugins** | Collapsible `SKILLS`, `PLUGINS`, `MCP SERVERS`, `WATCHERS`, `CUSTOM COMMANDS` | Rendered `SKILL.md` / plugin README, redacted MCP config card, or runnable command (`Enter`) |
 
 Layouts adapt cleanly: wide terminals (`≥ 80` cols) place the 3-column Activity Bar on the far right; narrow panes (`60`–`79` cols) tuck the icons into the top bar and stack Sidebar above Preview; `< 60` cols switch to a single focused pane. See [`doc/tui.md#layout`](doc/tui.md#layout).
 
@@ -198,7 +198,7 @@ decsr-tui --dock --session-file /tmp/active-session-id
 <summary><b>All command-line options</b></summary>
 
 ```text
-decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|galaxy|dark|light] [--version] [repo-dir]
+decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|galaxy|dark|light] [--icons unicode|nerd|ascii] [--version] [repo-dir]
 ```
 
 | Flag | Description |
@@ -209,6 +209,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 | `--session-file <file>` | Track only the single active session ID (and subagents) written to `<file>`. |
 | `--config <file>` | Config path (default: `$DECSR_TUI_CONFIG` or `<user config dir>/decsr-tui/config.yml`). |
 | `--theme <mode>` | `auto`, `galaxy`, `dark`, or `light`. Overrides `config.yml`. |
+| `--icons <set>` | `unicode` (default), `nerd` or `ascii`. Overrides `config.yml`. `nerd` needs a Nerd Font such as "MonaspiceKr Nerd Font Mono". |
 | `--version` | Print version and exit. |
 
 </details>
@@ -272,6 +273,7 @@ Optional YAML config at `~/.config/decsr-tui/config.yml` (Linux), `~/Library/App
 
 ```yaml
 theme: auto                               # auto | galaxy | dark | light
+icons: unicode                            # unicode | nerd | ascii
 refresh:
   gitSeconds: 2                           # git status poll interval (> 0)
   agentMillis: 500                        # session file poll interval (> 0)
@@ -299,7 +301,7 @@ customCommands:
 <summary><b>Common questions &amp; fixes (empty sessions, colours, PATH, uninstall)</b></summary>
 
 - **Empty Agents panel:** Sessions match your repository working directory (including linked worktrees). Ensure `decsr-tui` opened the matching repo directory and your runner is enabled under `agents:`.
-- **Colours or glyphs:** Use a truecolor terminal (on Windows, prefer **Windows Terminal**). Set `--theme galaxy` / `--theme dark` / `--theme light` or `NO_COLOR=1` (switches Activity Bar icons to clean ASCII `E S G C A P`).
+- **Colours or glyphs:** Use a truecolor terminal (on Windows, prefer **Windows Terminal**). Set `--theme galaxy` / `--theme dark` / `--theme light`, `--icons nerd` (with a Nerd Font) / `--icons ascii`, or `NO_COLOR=1` (switches Activity Bar icons to clean ASCII `E S G C A P`).
 - **`command not found`:** Add `~/.local/bin` (Linux/macOS) or `%LOCALAPPDATA%\Programs\decsr-tui` (Windows) to your `PATH`.
 - **Uninstall:** Remove `~/.local/bin/decsr-tui` (Linux/macOS) or `%LOCALAPPDATA%\Programs\decsr-tui\decsr-tui.exe` (Windows), or `rm -f "$(go env GOPATH)/bin/decsr-tui"` if installed with `go install`. Optional config lives at `~/.config/decsr-tui` / `~/Library/Application Support/decsr-tui` / `%AppData%\decsr-tui`.
 

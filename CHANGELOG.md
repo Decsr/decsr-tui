@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `icons` setting in `config.yml` and `--icons unicode|nerd|ascii` flag: `nerd` uses Codicons (needs a Nerd Font), `ascii` plain letters. The set drives the Activity Bar icons and the agent runner glyphs.
+
+### Changed
+- New default Activity Bar icons (`≡ ◉ ± ⇄ ⊚ ⊞`) and brighter inactive icons.
+
 ## [0.7.1] - 2026-12-14
 
 ### Added

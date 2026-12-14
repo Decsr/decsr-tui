@@ -6,7 +6,7 @@ watcher (`claude`, `codex`, `opencode`, and `agy`).
 ## CLI Flags
 
 ```sh
-decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|galaxy|dark|light] [--version] [repo-dir]
+decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <file>] [--theme auto|galaxy|dark|light] [--icons unicode|nerd|ascii] [--version] [repo-dir]
 ```
 
 - `--dock`: Start in compact right-rail Flight Deck mode focused on **Agents** with follow enabled.
@@ -14,6 +14,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 - `--session-file <file>`: Poll a file containing the active session ID and focus it automatically when changed.
 - `--config <file>`: Explicit YAML config path (default: `$DECSR_TUI_CONFIG` or user config dir).
 - `--theme <mode>`: `auto`, `galaxy`, `dark`, or `light`.
+- `--icons <set>`: `unicode` (default), `nerd` or `ascii`. Overrides `icons:` in `config.yml`.
 - `--version`: Print version and exit.
 
 ## Layout
@@ -32,12 +33,12 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 
 | Key | Icon | View | Right Sidebar | Left Preview |
 | :---: | :---: | --- | --- | --- |
-| `1` | `▤` (`E`) | **Explorer** | Workfolder tree + git status badges (`.` toggles dotfiles) | Syntax-highlighted file viewer (`chroma`, `e` opens `$EDITOR`) |
+| `1` | `≡` (`E`) | **Explorer** | Workfolder tree + git status badges (`.` toggles dotfiles) | Syntax-highlighted file viewer (`chroma`, `e` opens `$EDITOR`) |
 | `2` | `◉` (`S`) | **Search** | Live `git grep` input + `path:line` hits | File preview centered & marked (`▶`) at match line |
 | `3` | `±` (`G`) | **Source Control** | Collapsible accordions (`STAGED`, `CHANGES`, `COMMITS`, `BRANCHES`, `STASH`) | Diff, hunk/line staging view, commit diff, rebase todo, or Workspace Summary |
-| `4` | `◧` (`C`) | **Compare** | Base (`b`) ↔ Target (`t`) refs (`s` swaps) + changed files | File diff between the selected refs |
-| `5` | `◆` (`A`) | **Agents** | Live sessions & subagents across all worktrees (`space` fold, `f` follow) | Streaming steps, tool output, token/context meter, diffs |
-| `6` | `❖` (`P`) | **Plugins** | `SKILLS`, `PLUGINS`, `MCP SERVERS`, `WATCHERS`, `CUSTOM COMMANDS` | Rendered markdown/config cards (secrets redacted), `Enter` runs custom command |
+| `4` | `⇄` (`C`) | **Compare** | Base (`b`) ↔ Target (`t`) refs (`s` swaps) + changed files | File diff between the selected refs |
+| `5` | `⊚` (`A`) | **Agents** | Live sessions & subagents across all worktrees (`space` fold, `f` follow) | Streaming steps, tool output, token/context meter, diffs |
+| `6` | `⊞` (`P`) | **Plugins** | `SKILLS`, `PLUGINS`, `MCP SERVERS`, `WATCHERS`, `CUSTOM COMMANDS` | Rendered markdown/config cards (secrets redacted), `Enter` runs custom command |
 
 ## Keybindings
 
@@ -68,5 +69,6 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
   - `auto` (default): detects terminal light/dark when safe (outside `tmux`/`screen`), keeping terminal background transparent.
   - `galaxy`: deep Galaxy navy surface (`#0b1426` / `#101c36`).
   - `dark` / `light`: transparent background with adaptive dark/light palette.
-- `NO_COLOR=1`: Disables ANSI colour output and switches Activity Bar icons to ASCII (`E S G C A P`).
+- Icon sets (`--icons` or `icons:` in `config.yml`) pick the Activity Bar icons and the agent glyphs: `unicode` (default), `nerd` (needs a Nerd Font such as "MonaspiceKr Nerd Font Mono") or `ascii`.
+- `NO_COLOR=1`: Disables ANSI colour output and switches Activity Bar icons to ASCII (`E S G C A P`), whatever the icon set.
 - `AGY_DATA_DIR`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `XDG_DATA_HOME`, `DECSR_TUI_CONFIG`: Override default agent/config paths.

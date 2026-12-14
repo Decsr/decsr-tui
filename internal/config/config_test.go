@@ -109,3 +109,24 @@ func TestPricingCacheWriteField(t *testing.T) {
 		t.Fatalf("expected CacheWritePerMTok=3.75, got %v", p.CacheWritePerMTok)
 	}
 }
+
+func TestIcons(t *testing.T) {
+	if c, _ := Load(""); c.Icons != "" {
+		t.Fatalf("default icons %q, want empty (unicode)", c.Icons)
+	}
+	c, err := Load(write(t, "icons: nerd\n"))
+	if err != nil || c.Icons != "nerd" {
+		t.Fatalf("icons: %q, %v", c.Icons, err)
+	}
+}
+
+func TestValidIcons(t *testing.T) {
+	for in, want := range map[string]bool{
+		"": true, "unicode": true, "nerd": true, "ascii": true,
+		"Nerd": false, "bogus": false, " nerd": false,
+	} {
+		if got := ValidIcons(in); got != want {
+			t.Errorf("ValidIcons(%q) = %v, want %v", in, got, want)
+		}
+	}
+}

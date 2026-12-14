@@ -173,7 +173,7 @@ func TestMouseActivityBarAndRightSidebar(t *testing.T) {
 
 	// Narrow stacked mode: click Activity icon on row 0 top bar.
 	resize(m, 65, 24)
-	hb := narrowActivityBounds(m.w)[actAgents]
+	hb := narrowActivityBounds(m.w, m.icons())[actAgents]
 	pump(m, tea.MouseMsg{X: (hb.start + hb.end) / 2, Y: 0, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	if m.activity != actAgents {
 		t.Fatalf("click narrow top bar Agents: activity=%v", m.activity)

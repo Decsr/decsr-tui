@@ -374,10 +374,10 @@ func (m *Model) applyHashes(msg hashesMsg) tea.Cmd {
 
 // markOf is the mark of a step: the runner glyph, or ◈ for a subagent's step,
 // in the runner's colour.
-func markOf(r stepRef) string {
+func markOf(r stepRef, icons string) string {
 	g := "◈"
 	if !r.sub {
-		g = runnerGlyph(r.runner, iconsUnicode)
+		g = runnerGlyph(r.runner, icons)
 	}
 	return lipgloss.NewStyle().Foreground(runnerColor(r.runner)).Render(g)
 }

@@ -54,13 +54,13 @@ func (m *Model) activeNotice() (notice, bool) {
 
 type tabBound struct{ start, end int }
 
-func narrowActivityLabel(a activityView) string {
-	return fmt.Sprintf("%d%s", int(a)+1, activityIcon(a))
+func narrowActivityLabel(a activityView, icons string) string {
+	return fmt.Sprintf("%d%s", int(a)+1, activityIcon(a, icons))
 }
 
 // narrowActivityBounds returns the [start, end) screen X columns of the compact
 // top-bar activity icons when m.w < stackBelowW.
-func narrowActivityBounds(w int) [numActivities]tabBound {
+func narrowActivityBounds(w int, icons string) [numActivities]tabBound {
 	var bs [numActivities]tabBound
 	if w >= stackBelowW {
 		return bs
@@ -71,7 +71,7 @@ func narrowActivityBounds(w int) [numActivities]tabBound {
 		if a > 0 {
 			x++
 		}
-		tw := lenW(narrowActivityLabel(a))
+		tw := lenW(narrowActivityLabel(a, icons))
 		if !compact {
 			tw += 2
 		}
@@ -81,11 +81,11 @@ func narrowActivityBounds(w int) [numActivities]tabBound {
 	return bs
 }
 
-func renderNarrowActivities(active activityView, w int) string {
+func renderNarrowActivities(active activityView, w int, icons string) string {
 	parts := make([]string, numActivities)
 	compact := w < 42
 	for a := activityView(0); a < numActivities; a++ {
-		lbl := narrowActivityLabel(a)
+		lbl := narrowActivityLabel(a, icons)
 		switch {
 		case compact && a == active && ui.NoColor():
 			parts[a] = ">" + lbl
@@ -110,7 +110,7 @@ func renderNarrowActivities(active activityView, w int) string {
 func (m *Model) headerLine() string {
 	var left string
 	if m.w < stackBelowW {
-		left = renderNarrowActivities(m.activity, m.w)
+		left = renderNarrowActivities(m.activity, m.w, m.icons())
 	} else {
 		left = ui.Wordmark("DECSR")
 		if m.activity < numActivities {
@@ -241,7 +241,7 @@ func (m *Model) stripChips() ([]string, string) {
 		label := truncateOneLine(n.label, 10)
 		var col lipgloss.TerminalColor = ui.RoleColor(n.label)
 		if n.id == rootID {
-			label = runnerGlyph(n.runner, iconsUnicode) + " " + truncateOneLine(n.runner, 10)
+			label = runnerGlyph(n.runner, m.icons()) + " " + truncateOneLine(n.runner, 10)
 			col = runnerColor(n.runner)
 		}
 		calls, _ := activityCounts(n)

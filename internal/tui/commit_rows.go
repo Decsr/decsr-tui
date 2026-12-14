@@ -143,7 +143,7 @@ func (m *Model) commitRows(commits []git.Commit, lanes []laneRow, w int) []item 
 		}
 		styled := b.String()
 		if marked {
-			styled = splitRow(styled, markOf(ref), w)
+			styled = splitRow(styled, markOf(ref, m.icons()), w)
 		}
 		out = append(out, item{key: c.Hash, plain: plain, styled: styled})
 	}

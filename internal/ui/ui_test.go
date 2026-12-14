@@ -279,3 +279,9 @@ func TestStatus(t *testing.T) {
 		t.Errorf("unknown kind: %q %q", g, w)
 	}
 }
+
+func TestIconDimTokens(t *testing.T) {
+	if IconDim.Dark != "#b0bedc" || IconDim.Light != "#454e5c" {
+		t.Fatalf("IconDim = %+v, want dark #b0bedc and light #454e5c", IconDim)
+	}
+}
