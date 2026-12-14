@@ -118,6 +118,7 @@ decsr-tui
 
 - Opens on **Source Control** (`3`), or automatically focuses **Agents** (`5`) with **follow mode on** if a live session is running in the repo.
 - You can start it before any agent runs: a session that starts later, in this or another terminal window, appears within about a second. Without an agent pane in the tmux window, or outside tmux, a session that starts after startup is followed, whether follow was on or off.
+- The Agents icon shows how many sessions are live; the number is highlighted when a session has started since you last opened Agents.
 - Press `1`–`6` (or click the far-right Activity Bar) to switch views; press `Ctrl+B` to collapse/expand the right sidebar; press `Tab` / `←` / `→` to move focus between the Left Preview and Right Sidebar.
 - Press `Ctrl+P` (or `:`) for the fuzzy Command Palette, `?` for keybindings, and `q` to quit.
 
