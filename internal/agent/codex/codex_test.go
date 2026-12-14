@@ -318,3 +318,45 @@ func TestPatchDirFromCallArguments(t *testing.T) {
 		t.Errorf("cwd: %+v", a)
 	}
 }
+
+func TestCodexStampNewRolloutToday(t *testing.T) {
+	root, src := setup(t)
+	fixed := time.Date(2026, 3, 1, 0, 10, 0, 0, time.Local)
+	src.(*source).now = func() time.Time { return fixed }
+	st := src.(agent.Stamper)
+	add := func(day, name string) {
+		t.Helper()
+		dir := filepath.Join(root, filepath.FromSlash(day))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("{}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := st.Stamp(repo)
+	if st.Stamp(repo) != before {
+		t.Fatal("stamp unstable")
+	}
+	add("2026/03/01", "rollout-today.jsonl")
+	today := st.Stamp(repo)
+	if today == before || !strings.Contains(today, "rollout-today.jsonl") {
+		t.Fatalf("today: %q -> %q", before, today)
+	}
+	if st.Stamp(repo) != today {
+		t.Fatal("stamp unstable")
+	}
+	add("2026/02/28", "rollout-yesterday.jsonl")
+	yest := st.Stamp(repo)
+	if yest == today || !strings.Contains(yest, "rollout-yesterday.jsonl") {
+		t.Fatalf("yesterday: %q -> %q", today, yest)
+	}
+	add("2026/02/27", "rollout-old.jsonl")
+	if got := st.Stamp(repo); got != yest {
+		t.Fatalf("two days back changed the stamp: %q -> %q", yest, got)
+	}
+	add("2026/03/02", "rollout-tomorrow.jsonl")
+	if got := st.Stamp(repo); got == yest || !strings.Contains(got, "rollout-tomorrow.jsonl") {
+		t.Fatalf("tomorrow: %q -> %q", yest, got)
+	}
+}

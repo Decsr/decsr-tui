@@ -381,3 +381,50 @@ func TestOutAtAfterAnyLeadingSpace(t *testing.T) {
 		t.Errorf("hashes %v", got)
 	}
 }
+
+func TestOpencodeStampNewSession(t *testing.T) {
+	root := sqliteFixture(t)
+	src := newSrc(t, root)
+	st := src.(agent.Stamper)
+	before := st.Stamp(demoQuery())
+	if before == "" || st.Stamp(demoQuery()) != before {
+		t.Fatalf("stamp %q", before)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(root, "opencode.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO session VALUES ('ses_new','prj',NULL,?, 'New',1,2)`, demoQuery())
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := st.Stamp(demoQuery())
+	if after == before || !strings.Contains(after, "ses_new") {
+		t.Fatalf("stamp did not change: %q -> %q", before, after)
+	}
+	if st.Stamp(demoQuery()) != after {
+		t.Fatal("stamp unstable")
+	}
+}
+
+func TestOpencodeStampJSONUsesNamesOnly(t *testing.T) {
+	root := copyTestdata(t)
+	src := newSrc(t, root)
+	st := src.(agent.Stamper)
+	before := st.Stamp(demoQuery())
+	if before == "" || st.Stamp(demoQuery()) != before {
+		t.Fatalf("stamp %q", before)
+	}
+	dir := filepath.Join(root, "storage", "session", "prj")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ses_bad.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	after := st.Stamp(demoQuery())
+	if after == before || !strings.Contains(after, "ses_bad.json") {
+		t.Fatalf("stamp did not change: %q -> %q", before, after)
+	}
+}

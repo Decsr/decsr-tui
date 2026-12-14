@@ -290,3 +290,35 @@ func TestFileURIFixtureRoundTrips(t *testing.T) {
 		}
 	}
 }
+
+func TestAgyStampNewConversation(t *testing.T) {
+	root := t.TempDir()
+	repo := t.TempDir()
+	makeDB(t, root, []summaryFixture{
+		{id: "s-1", uris: []string{fileURI(repo)}, updated: time.Now()},
+		{id: "s-child", uris: []string{fileURI(repo)}, parentID: "s-1", updated: time.Now()},
+	})
+	src := newSrc(t, root)
+	st := src.(agent.Stamper)
+	before := st.Stamp(repo)
+	if before != "s-1" || st.Stamp(repo) != before {
+		t.Fatalf("stamp %q", before)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(root, "conversation_summaries.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uris, _ := json.Marshal([]string{fileURI(repo)})
+	_, err = db.Exec(`INSERT INTO conversation_summaries (conversation_id, workspace_uris) VALUES ('s-2', ?)`, string(uris))
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := st.Stamp(repo)
+	if after != "s-1,s-2" {
+		t.Fatalf("stamp = %q", after)
+	}
+	if st.Stamp(repo) != after {
+		t.Fatal("stamp unstable")
+	}
+}

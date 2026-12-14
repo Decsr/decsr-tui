@@ -131,6 +131,22 @@ func (s *source) querySummaries(where string, args ...any) ([]summaryRow, error)
 	return out, rows.Err()
 }
 
+// Stamp lists the ids of the root conversations of repoDir.
+func (s *source) Stamp(repoDir string) string {
+	rows, err := s.querySummaries(`WHERE COALESCE(parent_conversation_id,'') = ''`)
+	if err != nil {
+		return ""
+	}
+	var ids []string
+	for _, r := range rows {
+		if _, ok := matchWorkspace(r.uris, repoDir); ok {
+			ids = append(ids, r.id)
+		}
+	}
+	sort.Strings(ids)
+	return strings.Join(ids, ",")
+}
+
 func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 	rows, err := s.querySummaries(`WHERE COALESCE(parent_conversation_id,'') = '' ORDER BY last_modified_time DESC`)
 	if err != nil || len(rows) == 0 {

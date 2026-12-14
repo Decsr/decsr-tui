@@ -80,6 +80,10 @@ type Source interface {
 	Open(s Session) Tracker
 }
 
+// Stamper is a Source that can tell cheaply whether its session list for
+// repoDir may have changed. Stamp reads names or row ids only.
+type Stamper interface{ Stamp(repoDir string) string }
+
 // Tracker incrementally follows one session. The TUI calls Poll on a ~500ms tick.
 type Tracker interface {
 	Poll() (changed bool, err error)

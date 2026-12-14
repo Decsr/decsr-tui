@@ -54,6 +54,22 @@ func (s *source) projectDir(repoDir string) string {
 	return exact
 }
 
+// Stamp lists the transcript names of repoDir without reading them.
+func (s *source) Stamp(repoDir string) string {
+	entries, err := os.ReadDir(s.projectDir(repoDir))
+	if err != nil {
+		return ""
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	return strings.Join(names, ",")
+}
+
 func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 	dir := s.projectDir(repoDir)
 	entries, err := os.ReadDir(dir)

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -146,6 +147,9 @@ type Model struct {
 	dockSession string                  // active session id last read from opts.SessionFile
 	others      []agent.Session         // the sessions of the other worktrees, from the last full listing
 	partial     int                     // the partial listings since the last full one
+	stamp       string                  // the last session stamp seen
+	stamped     bool                    // a stamp has been seen
+	stamping    bool                    // a stamp check is in flight
 	note        notice
 	clock       func() time.Time // nil means time.Now; tests set it
 
@@ -205,6 +209,7 @@ func New(dir string, src agent.Source, opts Options) (*Model, error) {
 type (
 	statusTickMsg struct{}
 	agentTickMsg  struct{}
+	stampMsg      struct{ stamp string }
 	spinTickMsg   struct{}
 	dataMsg       struct {
 		dir       string
@@ -311,6 +316,32 @@ func (m *Model) loadCmd(full bool) tea.Cmd {
 			d.worktrees, _ = repo.Worktrees()
 		}
 		return d
+	}
+}
+
+// stampCmd asks the source, off the UI goroutine, whether the session list of
+// the repository or of one of its worktrees may have changed. It is nil when
+// the source cannot tell or a check is in flight.
+func (m *Model) stampCmd() tea.Cmd {
+	st, ok := m.src.(agent.Stamper)
+	if !ok || m.stamping {
+		return nil
+	}
+	m.stamping = true
+	dirs := []string{m.repo.Dir}
+	for _, w := range m.worktrees {
+		if w.Bare || w.Path == "" || w.Prunable || agent.SameDir(w.Path, m.repo.Dir) {
+			continue
+		}
+		dirs = append(dirs, w.Path)
+	}
+	return func() tea.Msg {
+		var b strings.Builder
+		for _, d := range dirs {
+			b.WriteString(st.Stamp(d))
+			b.WriteByte('\n')
+		}
+		return stampMsg{stamp: b.String()}
 	}
 }
 
@@ -450,9 +481,20 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.loadCmd(false), m.tickStatus(), m.sessionsEvery())
 	case agentTickMsg:
 		if m.refreshSessionFile() {
-			return tea.Batch(m.sessionsCmd(false), m.syncAgents(), m.tickAgent())
+			return tea.Batch(m.sessionsCmd(false), m.syncAgents(), m.stampCmd(), m.tickAgent())
 		}
-		return tea.Batch(m.syncAgents(), m.tickAgent())
+		return tea.Batch(m.syncAgents(), m.stampCmd(), m.tickAgent())
+	case stampMsg:
+		m.stamping = false
+		if m.stamped && msg.stamp != m.stamp {
+			c := m.sessionsCmd(true)
+			if c == nil { // a listing is in flight: keep the old stamp, so the change is seen again
+				return nil
+			}
+			m.stamp = msg.stamp
+			return c
+		}
+		m.stamp, m.stamped = msg.stamp, true
 	case spinTickMsg:
 		m.frame++
 		if m.store.running() {
@@ -699,9 +741,35 @@ func (m *Model) refreshSessionFile() bool {
 	return true
 }
 
+// endedHide is how long after its last write an ended session stays listed.
+const endedHide = 24 * time.Hour
+
+// recentSessions drops the sessions that ended more than endedHide before now,
+// except those whose id is in keep.
+func recentSessions(ss []agent.Session, now time.Time, keep ...string) []agent.Session {
+	var out []agent.Session
+	for _, s := range ss {
+		if !s.Live && now.Sub(s.Updated) > endedHide && !slices.Contains(keep, s.ID) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 // storeSessions is applySessions without the marks.
 func (m *Model) storeSessions(ss []agent.Session, where map[string]git.Worktree) tea.Cmd {
 	m.refreshSessionFile()
+	keep := []string{m.dockSession, m.agents.pin}
+	if prefix := m.opts.Session; prefix != "" && !m.started {
+		for _, s := range ss {
+			if strings.HasPrefix(s.ID, prefix) {
+				keep = append(keep, s.ID)
+				break
+			}
+		}
+	}
+	ss = recentSessions(ss, m.now(), keep...)
 	if m.opts.SessionFile != "" {
 		m.store.scopeTo(m.dockSession)
 		var only []agent.Session

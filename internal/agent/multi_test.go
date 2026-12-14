@@ -62,3 +62,22 @@ func TestSameDirCase(t *testing.T) {
 		t.Fatal("trailing slash should match")
 	}
 }
+
+type stampSource struct {
+	fakeSource
+	stamp string
+}
+
+func (s stampSource) Stamp(string) string { return s.stamp }
+
+func TestMultiStampJoinsSources(t *testing.T) {
+	a := stampSource{fakeSource{name: "fakeA"}, "x"}
+	b := fakeSource{name: "fakeB"}
+	st, ok := agent.Multi(a, b).(agent.Stamper)
+	if !ok {
+		t.Fatal("multi must implement Stamper")
+	}
+	if got := st.Stamp("/x"); got != "fakeA:x" {
+		t.Fatalf("stamp %q", got)
+	}
+}

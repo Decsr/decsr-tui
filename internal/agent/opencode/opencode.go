@@ -108,6 +108,37 @@ func (s *source) backends() []backend {
 	return out
 }
 
+// Stamp lists the ids of the root sessions of repoDir without reading models.
+// The JSON store contributes its session file names only, whatever the
+// directory: it never opens a file.
+func (s *source) Stamp(repoDir string) string {
+	seen := map[string]bool{}
+	for _, be := range s.backends() {
+		if jb, ok := be.(*jsonBackend); ok {
+			files, _ := filepath.Glob(filepath.Join(jb.dir, "session", "*", "*.json"))
+			for _, f := range files {
+				seen[filepath.Base(f)] = true
+			}
+			continue
+		}
+		raws, err := be.list()
+		if err != nil {
+			continue
+		}
+		for _, r := range raws {
+			if r.parent == "" && agent.SameDir(r.directory, repoDir) {
+				seen[r.id] = true
+			}
+		}
+	}
+	ids := make([]string, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return strings.Join(ids, ",")
+}
+
 func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 	byID := map[string]agent.Session{}
 	for _, be := range s.backends() {

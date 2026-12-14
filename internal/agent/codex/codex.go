@@ -27,7 +27,10 @@ import (
 
 const liveWindow = 15 * time.Second
 
-type source struct{ root string }
+type source struct {
+	root string
+	now  func() time.Time // nil means time.Now
+}
 
 // New reads from $CODEX_HOME/sessions or ~/.codex/sessions.
 func New() agent.Source {
@@ -43,6 +46,31 @@ func New() agent.Source {
 func NewWithRoot(sessionsRoot string) agent.Source { return &source{root: sessionsRoot} }
 
 func (s *source) Name() string { return "codex" }
+
+// Stamp lists the rollout names under today's, yesterday's and tomorrow's date directories
+// without opening them. The cwd is not checked: any new rollout counts.
+func (s *source) Stamp(repoDir string) string {
+	now := time.Now
+	if s.now != nil {
+		now = s.now
+	}
+	t := now()
+	var names []string
+	for _, d := range []time.Time{t, t.AddDate(0, 0, -1), t.AddDate(0, 0, 1)} {
+		entries, err := os.ReadDir(filepath.Join(s.root, d.Format("2006"), d.Format("01"), d.Format("02")))
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			n := e.Name()
+			if !e.IsDir() && strings.HasPrefix(n, "rollout-") && strings.HasSuffix(n, ".jsonl") {
+				names = append(names, n)
+			}
+		}
+	}
+	sort.Strings(names)
+	return strings.Join(names, ",")
+}
 
 func (s *source) Sessions(repoDir string) ([]agent.Session, error) {
 	if _, err := os.Stat(s.root); err != nil {

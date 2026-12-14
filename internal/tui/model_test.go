@@ -16,6 +16,7 @@ import (
 
 	"github.com/Decsr/decsr-tui/internal/agent"
 	"github.com/Decsr/decsr-tui/internal/config"
+	"github.com/Decsr/decsr-tui/internal/git"
 	"github.com/Decsr/decsr-tui/internal/plugins"
 	"github.com/Decsr/decsr-tui/internal/ui"
 )
@@ -46,6 +47,13 @@ type fakeSource struct {
 	dirErr   map[string]error           // per directory: the error Sessions returns
 	called   []string                   // the directories Sessions was called with, in order
 	gate     chan struct{}              // when set, Sessions waits to receive from it first
+	stamp    string                     // what Stamp returns
+	stamped  []string                   // the directories Stamp was called with
+}
+
+func (f *fakeSource) Stamp(dir string) string {
+	f.stamped = append(f.stamped, dir)
+	return f.stamp
 }
 
 func (f *fakeSource) Name() string { return "claude" }
@@ -944,4 +952,129 @@ func tempDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func TestStampChangeTriggersFullListing(t *testing.T) {
+	src := &fakeSource{stamp: "a"}
+	m := newTestModel(t, src)
+	cmd := m.stampCmd()
+	if cmd == nil {
+		t.Fatal("no stamp cmd")
+	}
+	src.called = nil
+	first := cmd()
+	if _, c := m.Update(first); c != nil {
+		t.Fatalf("the first stamp started a listing")
+	}
+	if _, c := m.Update(first); c != nil {
+		t.Fatal("an unchanged stamp started a listing")
+	}
+	_, c := m.Update(stampMsg{stamp: "b"})
+	if c == nil {
+		t.Fatal("a changed stamp started no listing")
+	}
+	msg, ok := c().(sessionsMsg)
+	if !ok || msg.partial {
+		t.Fatalf("the listing is not a full one: %#v", msg)
+	}
+	if len(src.called) == 0 {
+		t.Fatal("the listing read no worktree")
+	}
+}
+
+func TestStampChangeWhileListingRetries(t *testing.T) {
+	m := newTestModel(t, &fakeSource{})
+	m.Update(stampMsg{stamp: "a"})
+	m.listing = true
+	if _, c := m.Update(stampMsg{stamp: "b"}); c != nil {
+		t.Fatal("a listing started while one was in flight")
+	}
+	if m.stamp != "a" {
+		t.Fatalf("stamp %q, want the old one kept", m.stamp)
+	}
+	m.listing = false
+	_, c := m.Update(stampMsg{stamp: "b"})
+	if c == nil {
+		t.Fatal("the change was not seen again")
+	}
+	if m.stamp != "b" {
+		t.Fatalf("stamp %q", m.stamp)
+	}
+	if msg, ok := c().(sessionsMsg); !ok || msg.partial {
+		t.Fatalf("not a full listing: %#v", msg)
+	}
+}
+
+func TestStampCmdDirs(t *testing.T) {
+	src := &fakeSource{}
+	m := newTestModel(t, src)
+	other, bare, pruned := tempDir(t), tempDir(t), tempDir(t)
+	m.worktrees = []git.Worktree{
+		{Path: m.repo.Dir},
+		{Path: other},
+		{Path: bare, Bare: true},
+		{Path: pruned, Prunable: true},
+	}
+	m.stamping = false
+	src.stamped = nil
+	m.stampCmd()()
+	if len(src.stamped) != 2 || !agent.SameDir(src.stamped[0], m.repo.Dir) || !agent.SameDir(src.stamped[1], other) {
+		t.Fatalf("stamped %v", src.stamped)
+	}
+}
+
+func TestStampFromEmptyTriggersListing(t *testing.T) {
+	src := &fakeSource{}
+	m := newTestModel(t, src)
+	m.Update(stampMsg{stamp: ""})
+	src.called = nil
+	_, c := m.Update(stampMsg{stamp: "x"})
+	if c == nil {
+		t.Fatal("a stamp after an empty one started no listing")
+	}
+	c()
+	if len(src.called) == 0 {
+		t.Fatal("the listing read no worktree")
+	}
+}
+
+func TestRecentSessionsHidesOldEnded(t *testing.T) {
+	now := time.Now()
+	ss := []agent.Session{
+		{ID: "live", Live: true, Updated: now.Add(-48 * time.Hour)},
+		{ID: "e23", Updated: now.Add(-23 * time.Hour)},
+		{ID: "e25", Updated: now.Add(-25 * time.Hour)},
+		{ID: "keep", Updated: now.Add(-25 * time.Hour)},
+	}
+	var ids []string
+	for _, s := range recentSessions(ss, now, "keep") {
+		ids = append(ids, s.ID)
+	}
+	if got := strings.Join(ids, ","); got != "live,e23,keep" {
+		t.Fatalf("kept %s", got)
+	}
+}
+
+func TestSessionPrefixKeepsOldSession(t *testing.T) {
+	old := agent.Session{Runner: "claude", ID: "old1", Title: "Old", Updated: time.Now().Add(-48 * time.Hour)}
+	src := &fakeSource{sessions: []agent.Session{old}, snap: agent.Snapshot{Session: old}}
+	m := newStartupModel(t, src, Options{Session: "old"})
+	if r, ok := m.agentSel(); m.focus != pAgent || !ok || r.key != "old1" {
+		t.Fatalf("focus %d row %q", m.focus, r.key)
+	}
+}
+
+func TestPinnedOldSessionStaysListed(t *testing.T) {
+	old := agent.Session{Runner: "claude", ID: "old1", Title: "Old", Updated: time.Now().Add(-48 * time.Hour)}
+	src := &fakeSource{sessions: []agent.Session{old}, snap: agent.Snapshot{Session: old}}
+	m := newStartupModel(t, src, Options{Session: "old"})
+	for i := 0; i < 2; i++ {
+		m.listing = false
+		if c := m.sessionsCmd(true); c != nil {
+			m.Update(c())
+		}
+	}
+	if _, ok := m.store.session("old1"); !ok || m.agents.pin != "old1" {
+		t.Fatalf("pin %q, listed %v", m.agents.pin, ok)
+	}
 }

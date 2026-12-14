@@ -305,3 +305,39 @@ func TestEditStepHasNoDir(t *testing.T) {
 		t.Fatalf("toolu_e1: %+v", g)
 	}
 }
+
+func TestClaudeStampChangesOnNewTranscript(t *testing.T) {
+	root := t.TempDir()
+	repo := "/home/u/repo"
+	dir := filepath.Join(root, EncodeDir(repo))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := filepath.Join(dir, "a.jsonl")
+	if err := os.WriteFile(a, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := NewWithRoot(root).(agent.Stamper)
+	s1 := st.Stamp(repo)
+	if err := os.WriteFile(filepath.Join(dir, "b.jsonl"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s2 := st.Stamp(repo)
+	if s2 == s1 {
+		t.Fatalf("new transcript left the stamp at %q", s1)
+	}
+	f, err := os.OpenFile(a, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("{\"more\":1}\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if got := st.Stamp(repo); got != s2 {
+		t.Fatalf("content change moved the stamp: %q != %q", got, s2)
+	}
+	if got := st.Stamp("/nowhere"); got != "" {
+		t.Fatalf("missing dir stamp %q", got)
+	}
+}
