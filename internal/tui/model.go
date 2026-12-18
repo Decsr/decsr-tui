@@ -582,6 +582,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 				if h, ok := m.selSearchHit(); ok && h.Line > 5 {
 					m.main.scroll = h.Line - 5
 				}
+			} else if strings.HasPrefix(msg.ident, "exp:") && m.explorer.jumpLine > 5 {
+				m.main.scroll = m.explorer.jumpLine - 5
 			}
 		}
 	case actionMsg:
@@ -627,6 +629,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.applyCompareFiles(msg)
 	case pluginsMsg:
 		m.applyPlugins(msg)
+	case linkOpenMsg:
+		if msg.err != nil {
+			m.say(ui.ResultError, "Cannot open link: "+oneLine(msg.err.Error()))
+		} else {
+			m.say(ui.ResultInfo, "Opened "+truncateOneLine(msg.target, 60))
+		}
 	}
 	return nil
 }

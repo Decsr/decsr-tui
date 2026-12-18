@@ -174,7 +174,7 @@ func mdStyle(dark bool) gansi.StyleConfig {
 		HorizontalRule: gansi.StylePrimitive{Color: pick(ui.Border), Format: "────────"},
 		Item:           gansi.StylePrimitive{BlockPrefix: "• "},
 		Enumeration:    gansi.StylePrimitive{BlockPrefix: ". "},
-		Link:           gansi.StylePrimitive{Color: pick(ui.Muted)},
+		Link:           gansi.StylePrimitive{Color: pick(ui.Muted), Underline: &yes},
 		LinkText:       gansi.StylePrimitive{Color: pick(ui.Accent)},
 		Code:           gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Color: pick(ui.Warn)}},
 		CodeBlock: gansi.StyleCodeBlock{

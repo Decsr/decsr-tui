@@ -556,6 +556,9 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			m.mainFocus = true
 			m.stopInlineFilter(false)
 			m.blurSearch()
+			if target, ok := m.mainLinkAt(lay.main, msg.X, y); ok {
+				return m.openLink(target)
+			}
 		}
 		return nil
 	}

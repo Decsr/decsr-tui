@@ -32,6 +32,8 @@ type explorerPanel struct {
 	showHidden bool
 	collapsed  map[string]bool
 	list       list
+	jumpPath   string
+	jumpLine   int
 }
 
 type explorerMsg struct {
@@ -63,6 +65,9 @@ func (m *Model) applyExplorer(msg explorerMsg) {
 	m.explorer.loaded = true
 	m.explorer.dir = msg.dir
 	m.explorer.root = msg.root
+	if m.explorer.jumpPath != "" {
+		m.explorer.list.key = m.explorer.jumpPath
+	}
 }
 
 func scanWorkfolder(rootDir string, showHidden bool, maxEntries int) *expNode {
@@ -205,6 +210,7 @@ func (m *Model) explorerKey(k string) (tea.Cmd, bool) {
 	p := &m.explorer
 	its := m.items(pExplorer, 40)
 	if p.list.navKey(k, its, 10) {
+		p.jumpPath, p.jumpLine = "", 0
 		return nil, true
 	}
 	path, isDir, ok := m.selExplorer()
@@ -259,12 +265,18 @@ func (m *Model) wantExplorer() want {
 	}
 	abs := filepath.Join(m.repo.Dir, filepath.FromSlash(path))
 	ver := statSig(abs)
+	line := 0
+	ident := "exp:" + path
+	if m.explorer.jumpPath == path && m.explorer.jumpLine > 0 {
+		line = m.explorer.jumpLine
+		ident = fmt.Sprintf("exp:%s:%d", path, line)
+	}
 	return want{
-		ident: "exp:" + path,
+		ident: ident,
 		ver:   ver,
 		title: path,
 		load: func() []section {
-			return filePreviewSections(abs, path, 0)
+			return filePreviewSections(abs, path, line)
 		},
 	}
 }
