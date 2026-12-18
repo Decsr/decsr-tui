@@ -42,6 +42,37 @@ func newSearchPanel() searchPanel {
 	return searchPanel{input: in, typing: false}
 }
 
+func (m *Model) hasSearch() bool {
+	p := &m.search
+	return p.input.Value() != "" || p.query != "" || len(p.hits) > 0 || p.errText != ""
+}
+
+func (m *Model) blurSearch() {
+	m.search.typing = false
+	m.search.input.Blur()
+}
+
+func (m *Model) clearSearch() {
+	m.blurSearch()
+	p := &m.search
+	p.input.SetValue("")
+	p.query = ""
+	p.hits = nil
+	p.errText = ""
+	p.seq++
+	p.list = list{}
+}
+
+func (m *Model) startSearch(fresh bool) {
+	if fresh {
+		m.clearSearch()
+	}
+	m.mainFocus = false
+	m.search.typing = true
+	m.search.input.CursorEnd()
+	m.search.input.Focus()
+}
+
 func (m *Model) runSearchCmd(query string) tea.Cmd {
 	p := &m.search
 	q := strings.TrimSpace(query)
@@ -51,6 +82,7 @@ func (m *Model) runSearchCmd(query string) tea.Cmd {
 	if q == "" {
 		p.hits = nil
 		p.errText = ""
+		p.list = list{}
 		return nil
 	}
 	repo := m.repo
@@ -65,6 +97,7 @@ func (m *Model) applySearch(msg searchMsg) {
 	if (msg.dir != "" && msg.dir != m.repo.Dir) || msg.seq != m.search.seq {
 		return
 	}
+	m.search.list = list{}
 	if msg.err != nil {
 		m.search.errText = msg.err.Error()
 		m.search.hits = nil
@@ -110,16 +143,17 @@ func (m *Model) searchMsgKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 	if p.typing {
 		switch k {
 		case "esc":
-			p.typing = false
-			p.input.Blur()
+			m.clearSearch()
 			return nil, true
 		case "enter":
-			p.typing = false
-			p.input.Blur()
+			m.blurSearch()
+			if strings.TrimSpace(p.input.Value()) == "" {
+				m.clearSearch()
+				return nil, true
+			}
 			return m.runSearchCmd(p.input.Value()), true
 		case "down", "ctrl+j":
-			p.typing = false
-			p.input.Blur()
+			m.blurSearch()
 			p.list.navKey("down", m.items(pSearch, 40), 10)
 			return nil, true
 		}
@@ -132,6 +166,7 @@ func (m *Model) searchMsgKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		p.query = val
 		p.hits = nil
 		p.errText = ""
+		p.list = list{}
 		return nil, true
 	}
 
@@ -139,16 +174,17 @@ func (m *Model) searchMsgKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch k {
-	case "/", "i":
-		p.typing = true
-		p.input.Focus()
+	case "/":
+		m.startSearch(true)
+		return nil, true
+	case "i":
+		m.startSearch(false)
 		return nil, true
 	case "enter":
 		if _, ok := m.selSearchHit(); ok {
 			m.mainFocus = true
 		} else {
-			p.typing = true
-			p.input.Focus()
+			m.startSearch(true)
 		}
 		return nil, true
 	case "c":

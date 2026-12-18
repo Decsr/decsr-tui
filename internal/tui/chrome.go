@@ -345,6 +345,14 @@ func (m *Model) hintList() []ui.Hint {
 			{Key: "esc", Label: "clear"},
 		}
 	}
+	if !m.mainFocus && m.sidebarPanel() == pSearch && m.search.typing {
+		return []ui.Hint{
+			{Key: "type", Label: "search"},
+			{Key: "enter", Label: "keep"},
+			{Key: "↓", Label: "pick"},
+			{Key: "esc", Label: "clear"},
+		}
+	}
 	var hs []ui.Hint
 	for _, b := range m.bindings() {
 		hs = append(hs, ui.Hint{Key: showKey(b.key), Label: b.desc})

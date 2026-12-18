@@ -90,7 +90,11 @@ func (m *Model) bindings() []binding {
 	case pExplorer:
 		return []binding{{"enter", "fold/preview"}, {".", "hidden files"}, {"e", "edit"}, {"/", "filter"}}
 	case pSearch:
-		return []binding{{"/", "edit query"}, {"c", "case"}, {"r", "regex"}, {"enter", "focus preview"}, {"e", "edit"}}
+		bs := []binding{{"/", "new search"}, {"i", "edit query"}, {"c", "case"}, {"r", "regex"}, {"enter", "focus preview"}, {"e", "edit"}}
+		if m.hasSearch() {
+			bs = append(bs, binding{"esc", "clear"})
+		}
+		return bs
 	case pCompare:
 		return []binding{{"b", "base ref"}, {"t", "target ref"}, {"s", "swap"}, {"enter", "focus diff"}}
 	case pPlugins:
@@ -210,7 +214,7 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		if !m.sidebarOpen {
 			m.mainFocus = true
 			m.stopInlineFilter(false)
-			m.search.typing = false
+			m.blurSearch()
 		} else {
 			m.mainFocus = false
 		}
@@ -225,8 +229,7 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		if k == "tab" {
-			m.search.typing = false
-			m.search.input.Blur()
+			m.blurSearch()
 			m.mainFocus = true
 			return nil
 		}
@@ -310,8 +313,7 @@ func (m *Model) key(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	case "/":
 		if m.sidebarPanel() == pSearch {
-			m.search.typing = true
-			m.search.input.Focus()
+			m.startSearch(true)
 			return nil
 		}
 		m.startInlineFilter()
@@ -412,6 +414,10 @@ func (m *Model) globalKey(k string) tea.Cmd {
 	case "esc":
 		if m.net != nil {
 			m.net.cancel()
+			return nil
+		}
+		if m.sidebarPanel() == pSearch && m.hasSearch() {
+			m.clearSearch()
 			return nil
 		}
 		if l := m.listOf(m.sidebarPanel()); l.filter != "" {

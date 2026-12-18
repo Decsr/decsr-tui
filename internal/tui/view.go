@@ -313,7 +313,7 @@ func (m *Model) emptyLines(id panelID) []string {
 		return []string{
 			"  " + sText.Render("No matches found"),
 			"",
-			"  " + sDim.Render("Press / to edit search query"),
+			"  " + sDim.Render("Press / for new search · i to edit · Esc to clear"),
 		}
 	case pCompare:
 		return []string{
@@ -555,7 +555,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft && !m.modal() {
 			m.mainFocus = true
 			m.stopInlineFilter(false)
-			m.search.typing = false
+			m.blurSearch()
 		}
 		return nil
 	}
@@ -600,6 +600,12 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 		if o.Filter != "" || o.FilterActive {
 			row--
 		}
+		if pr.id == pSearch && (o.Filter != "" || o.FilterActive) && row == -1 {
+			if !m.search.typing {
+				m.startSearch(true)
+			}
+			return nil
+		}
 		if row >= 0 && row < ui.PanelBodyRows(o, pr.h) {
 			its := m.items(pr.id, pr.w-5)
 			if i := l.off + row; i < len(its) {
@@ -615,8 +621,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 					m.pluginsToggleIfHeader(its[i].key)
 					m.syncLists()
 				case pSearch:
-					m.search.typing = false
+					m.blurSearch()
 				}
+			} else if pr.id == pSearch && len(its) == 0 && !m.search.typing {
+				m.startSearch(true)
 			}
 		}
 		return nil

@@ -1035,6 +1035,7 @@ func (m *Model) switchActivity(a activityView) tea.Cmd {
 	m.mainFocus = false
 	m.userMoved = true
 	m.stopInlineFilter(false)
+	m.blurSearch()
 	switch a {
 	case actAgents:
 		m.focus = pAgent
@@ -1045,9 +1046,6 @@ func (m *Model) switchActivity(a activityView) tea.Cmd {
 		}
 	case actExplorer:
 		return m.ensureExplorer()
-	case actSearch:
-		m.search.typing = false
-		m.search.input.Blur()
 	case actCompare:
 		return m.ensureCompare()
 	case actPlugins:
@@ -1059,6 +1057,10 @@ func (m *Model) switchActivity(a activityView) tea.Cmd {
 // startInlineFilter activates live filtering inside the active right sidebar.
 func (m *Model) startInlineFilter() {
 	p := m.sidebarPanel()
+	if p == pSearch {
+		m.startSearch(true)
+		return
+	}
 	l := m.listOf(p)
 	m.filtering = true
 	m.mainFocus = false
