@@ -105,6 +105,14 @@ func (l *list) rows(its []item, w int, focused bool) []string {
 			out[i] = " " + fit(it.styled, w-1)
 			continue
 		}
+		if ui.NoColor() {
+			mark := "*"
+			if focused {
+				mark = ">"
+			}
+			out[i] = mark + fit(it.styled, w-1)
+			continue
+		}
 		c := ui.Muted
 		var cc lipgloss.TerminalColor = c
 		if focused {

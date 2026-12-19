@@ -172,16 +172,17 @@ func (m *Model) explorerItems(w int) []item {
 			right := ""
 			nameStyled := sText.Render(displayName)
 			if b, ok := badges[k.path]; ok {
+				st := sYellow
 				switch b {
-				case 'M', 'A':
-					right = sGreen.Render(string(b))
-					nameStyled = sYellow.Render(name)
-				case '?', '!':
-					right = sRed.Render(string(b))
-					nameStyled = sRed.Render(name)
-				default:
-					right = sYellow.Render(string(b))
+				case '?', '!', 'D':
+					st = sRed
+				case 'A':
+					st = sGreen
+				case 'M', 'R', 'T':
+					st = sYellow
 				}
+				right = st.Render(string(b))
+				nameStyled = st.Render(displayName)
 			}
 			left := ind + "  " + nameStyled
 			styled := left

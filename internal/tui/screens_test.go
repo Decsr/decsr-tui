@@ -31,6 +31,7 @@ func TestStallText(t *testing.T) {
 }
 
 func TestCtxLabelAndMeter(t *testing.T) {
+	trueColor(t)
 	m := newTestModel(t, fakeAgent())
 	n := wnode{id: "x", label: "claude", runner: "claude", model: "claude-opus-4", state: "running",
 		usage: agent.Usage{Input: 10, Context: 18000}}

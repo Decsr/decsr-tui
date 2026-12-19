@@ -247,9 +247,6 @@ func (m *Model) sessionItem(r agentRow, w int) item {
 	if tokens > 0 {
 		right = sDim.Render(tokCompact(tokens)) + " " + right
 	}
-	if active {
-		right = lipgloss.NewStyle().Foreground(ui.Accent).Render(m.spin.View()) + " " + right
-	}
 	prefix := sDim.Render(fold) + " " + dot + " " + runnerBadge(r.node.runner, m.icons()) + " "
 	plain := r.node.runner + " " + title
 	chip := m.homeChip(s.ID)

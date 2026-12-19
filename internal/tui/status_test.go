@@ -71,7 +71,7 @@ func TestWorkspaceSummaryWhenClean(t *testing.T) {
 	pump(m, agentTickMsg{})
 	resize(m, 200, 60)
 	v := plain(m)
-	for _, w := range []string{"Workspace Summary", "git + live agent watcher", "Repo", "BRANCH", "Sessions · 1 live · 0 idle", "Fix things", "Keys", "1 changes"} {
+	for _, w := range []string{"Workspace Summary", "git + live agent watcher", "Repo", "BRANCH", "Sessions · 1 live · 0 idle", "Fix things", "Keys", "1-6 views"} {
 		if !strings.Contains(v, w) {
 			t.Fatalf("missing %q in\n%s", w, v)
 		}
@@ -169,8 +169,8 @@ func TestDashboardNeverCutsAWord(t *testing.T) {
 	press(m, "R", pk(pFiles))
 	m.head.Ahead = 2
 	tips := [][]string{
-		{"1 changes", "2 agents", "3 history", "[ ] sub-views", "tab pane"},
-		{"ctrl+p commands", "/ filter", "+ _ zoom", "? help", "q quit"},
+		{"1-6 views", "ctrl+b sidebar", "tab focus", "[ ] sub-views", "Y agent step"},
+		{"ctrl+p palette", "/ filter", "+ _ zoom", "? help", "q quit"},
 	}
 	for w := 30; w <= 130; w++ {
 		resize(m, w, 30)
@@ -217,7 +217,7 @@ func TestDashboardListsFiveSessions(t *testing.T) {
 	}
 	m := newTestModel(t, src)
 	resize(m, 130, 40)
-	if v := plain(m); !strings.Contains(v, "+ 3 more") || !strings.Contains(v, "1 changes") {
+	if v := plain(m); !strings.Contains(v, "+ 3 more") || !strings.Contains(v, "1-6 views") {
 		t.Fatalf("missing the cap row or the tips in\n%s", v)
 	}
 }

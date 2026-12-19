@@ -88,14 +88,20 @@ func lerpColor(a, b lipgloss.AdaptiveColor, t float64) lipgloss.AdaptiveColor {
 	return lipgloss.AdaptiveColor{Dark: lerpHex(a.Dark, b.Dark, t), Light: lerpHex(a.Light, b.Light, t)}
 }
 
-// MeterColor is the colour of a meter at a fraction: green, amber at the
-// middle, red at the end.
+// MeterColor is the colour of a meter at a fraction: muted below 60% rising to
+// accent, amber at 85%, and red at 100%.
 func MeterColor(frac float64) lipgloss.AdaptiveColor {
 	frac = min(max(frac, 0), 1)
-	if frac < 0.5 {
-		return lerpColor(OK, Warn, frac*2)
+	switch {
+	case frac <= 0:
+		return Muted
+	case frac < 0.60:
+		return lerpColor(Muted, Accent, frac/0.60)
+	case frac < 0.85:
+		return lerpColor(Accent, Warn, (frac-0.60)/0.25)
+	default:
+		return lerpColor(Warn, Fail, (frac-0.85)/0.15)
 	}
-	return lerpColor(Warn, Fail, (frac-0.5)*2)
 }
 
 // SparkColor is the colour of a sparkline glyph at a height fraction: teal

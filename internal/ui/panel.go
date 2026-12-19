@@ -21,6 +21,7 @@ type PanelOpts struct {
 	Title            string
 	Color            lipgloss.TerminalColor // border, title and header colour: the group colour
 	TitleColor       lipgloss.TerminalColor // title and active tab pill; nil = Color (a dimmed panel keeps a readable title)
+	Focused          bool                   // draws a non-color focus indicator ("▸ ") before the title
 	Tabs             []string
 	Active           int      // index of the active tab
 	Filter           string   // the filter line shows when this is not empty
@@ -205,7 +206,13 @@ func TabHit(tabs []string, x int) int {
 
 func panelTop(o PanelOpts, tc lipgloss.TerminalColor, pw, first, rows, total int) string {
 	bs := fg(o.Color)
-	label := " " + Truncate(o.Title, max(pw-8, 1)) + " "
+	prefix := ""
+	titleBudget := max(pw-8, 1)
+	if o.Focused {
+		prefix = "▸ "
+		titleBudget = max(pw-10, 1)
+	}
+	label := " " + prefix + Truncate(o.Title, titleBudget) + " "
 	right := ""
 	if total > rows {
 		right = fmt.Sprintf(" %d-%d of %d ", first+1, min(first+rows, total), total)
@@ -240,6 +247,18 @@ func Meter(frac float64, width int) string {
 	}
 	pct := max(int(frac*100+0.5), 0)
 	f := min(max(frac, 0), 1)
+	if NoColor() {
+		var bar string
+		if width >= 4 {
+			inner := width - 2
+			fill := min(int(f*float64(inner)+0.5), inner)
+			bar = "[" + strings.Repeat("#", fill) + strings.Repeat("-", inner-fill) + "]"
+		} else {
+			fill := min(int(f*float64(width)+0.5), width)
+			bar = strings.Repeat("#", fill) + strings.Repeat("-", width-fill)
+		}
+		return bar + fmt.Sprintf(" %d%%", pct)
+	}
 	full := min(int(f*float64(width)+0.5), width)
 	bar := lipgloss.NewStyle().Foreground(MeterColor(f)).Render(strings.Repeat("█", full)) +
 		fg(Border).Render(strings.Repeat("░", width-full))

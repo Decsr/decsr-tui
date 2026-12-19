@@ -121,7 +121,7 @@ func (m *Model) commitRows(commits []git.Commit, lanes []laneRow, w int) []item 
 			}
 			taken += 2
 		}
-		b.WriteString(sYellow.Render(c.Short) + " ")
+		b.WriteString(sDim.Render(c.Short) + " ")
 		taken += lenW(c.Short) + 1
 		plain := mark + c.Short + " " + c.Subject
 		if c.Refs != "" {

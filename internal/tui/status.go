@@ -42,8 +42,8 @@ func (m *Model) statusBody(w, h int) []string {
 	sessRows := m.dashSessionRows(w)
 	keys := []string{
 		ui.PaneLabel("Keys", false, w),
-		tipsRow(w, "1 changes", "2 agents", "3 history", "[ ] sub-views", "tab pane"),
-		tipsRow(w, "ctrl+p commands", "/ filter", "+ _ zoom", "? help", "q quit"),
+		tipsRow(w, "1-6 views", "ctrl+b sidebar", "tab focus", "[ ] sub-views", "Y agent step"),
+		tipsRow(w, "ctrl+p palette", "/ filter", "+ _ zoom", "? help", "q quit"),
 	}
 	build := func(withKeys bool, nSess int, withLogo bool) []string {
 		var out []string
@@ -210,6 +210,11 @@ func renderStars(s string) string {
 	dm := lipgloss.NewStyle().Foreground(ui.Muted)
 	bright := lipgloss.NewStyle().Foreground(ui.Text)
 	gold := lipgloss.NewStyle().Foreground(ui.Warn)
+	if !ui.IsDark() {
+		dm = lipgloss.NewStyle().Foreground(ui.Border)
+		bright = lipgloss.NewStyle().Foreground(ui.Muted)
+		gold = lipgloss.NewStyle().Foreground(ui.Muted)
+	}
 	var sb strings.Builder
 	for _, r := range s {
 		switch r {

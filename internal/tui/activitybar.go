@@ -109,7 +109,7 @@ func (m *Model) renderActivityBar(r rect) string {
 					if len(lbl) == 1 {
 						lbl = lbl + " "
 					}
-					badge = lipgloss.NewStyle().Foreground(ui.Warn).Render(lbl)
+					badge = lipgloss.NewStyle().Foreground(ui.Accent).Render(lbl)
 				}
 			case actAgents:
 				if agentLive > 0 {

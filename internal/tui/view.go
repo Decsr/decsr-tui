@@ -233,7 +233,7 @@ func (m *Model) emptyLines(id panelID) []string {
 		return []string{
 			"  " + sText.Render("Working tree clean"),
 			"",
-			"  " + sDim.Render("Press 2 Agents · 3 History · ] Stash"),
+			"  " + sDim.Render("Press 5 Agents · 1 Explorer · ] Stash"),
 		}
 	case pStash:
 		return []string{
@@ -294,7 +294,7 @@ func (m *Model) emptyLines(id panelID) []string {
 		return []string{
 			"  " + sText.Render("Working tree clean"),
 			"",
-			"  " + sDim.Render("Press Enter on headers to fold/unfold sections"),
+			"  " + sDim.Render("Press Enter on headers to fold · 5 Agents · 1 Explorer"),
 		}
 	case pExplorer:
 		return []string{
@@ -334,7 +334,7 @@ func (m *Model) emptyLines(id panelID) []string {
 // panelOpts builds the unified-focus ui.PanelOpts for the active right sidebar pane.
 func (m *Model) panelOpts(pr panelRect) (ui.PanelOpts, bool) {
 	focused := pr.id == m.sidebarPanel() && !m.mainFocus
-	o := ui.PanelOpts{Color: ui.Border, TitleColor: ui.Muted}
+	o := ui.PanelOpts{Color: ui.Border, TitleColor: ui.Muted, Focused: focused}
 	if focused {
 		o.Color, o.TitleColor = ui.Accent, ui.Text
 	}
@@ -383,7 +383,7 @@ func (m *Model) logBox(r rect) string {
 }
 
 func (m *Model) mainBox(r rect) string {
-	o := ui.PanelOpts{Title: m.main.title, Color: ui.Border, TitleColor: ui.Muted}
+	o := ui.PanelOpts{Title: m.main.title, Color: ui.Border, TitleColor: ui.Muted, Focused: m.mainFocus || m.modal()}
 	if m.mainFocus || m.modal() {
 		o.Color, o.TitleColor = ui.Accent, ui.Text
 	}

@@ -184,7 +184,11 @@ func (m *Model) todoLines(w, h int) []string {
 		it := t.rows[i]
 		row := actionStyle[it.Action].Render(fmt.Sprintf("%-6s", it.Action)) + " " + sYellow.Render(shortHash(it.Hash)) + " " + sText.Render(oneLine(sanitizeText(it.Subject)))
 		if i == t.cur {
-			out = append(out, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(row, ui.Sel, w-1))
+			if ui.NoColor() {
+				out = append(out, ">"+fit(row, w-1))
+			} else {
+				out = append(out, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(row, ui.Sel, w-1))
+			}
 			continue
 		}
 		out = append(out, " "+fit(row, w-1))

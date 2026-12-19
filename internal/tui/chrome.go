@@ -124,7 +124,7 @@ func renderNarrowActivities(active activityView, w int, icons string, badge int,
 }
 
 // headerLine is the unified top bar:
-// - Wide (>=80): brand · repo · active view badge on the left; branch/state/agents on the right.
+// - Wide (>=80): brand · active view badge on the left; repo/branch/state/agents on the right.
 // - Narrow (<80): clickable activity icon strip on the left; branch/agents on the right.
 func (m *Model) headerLine() string {
 	var left string
@@ -139,7 +139,6 @@ func (m *Model) headerLine() string {
 			}
 			left += sBorder.Render("  ▌ ") + lipgloss.NewStyle().Foreground(ui.BrandCyan).Bold(true).Render(lbl)
 		}
-		left += sDim.Render(" · " + repoName(m.repo))
 	}
 	leftUsed := 2 + lenW(left)
 	rightBudget := max(m.w-leftUsed-2, 0)
@@ -439,6 +438,7 @@ func (m *Model) helpPopup() {
 			b.WriteString("\n")
 		}
 		b.WriteString(lipgloss.NewStyle().Foreground(s.color).Bold(true).Render(s.title) + "\n")
+		b.WriteString(sBorder.Render(strings.Repeat("─", min(max(lenW(s.title), 16), 36))) + "\n")
 		for _, bd := range s.keys {
 			fmt.Fprintf(&b, "%s %s\n", lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(fmt.Sprintf("%-12s", showKey(bd.key))), sText.Render(bd.desc))
 		}

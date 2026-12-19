@@ -152,11 +152,34 @@ func TestMeter(t *testing.T) {
 }
 
 func TestMeterColorGradient(t *testing.T) {
-	if MeterColor(0).Dark != OK.Dark || MeterColor(1).Dark != Fail.Dark || MeterColor(0.5).Dark != Warn.Dark {
-		t.Errorf("gradient ends: %v %v %v", MeterColor(0), MeterColor(0.5), MeterColor(1))
+	if MeterColor(0).Dark != Muted.Dark || MeterColor(0.6).Dark != Accent.Dark || MeterColor(0.85).Dark != Warn.Dark || MeterColor(1).Dark != Fail.Dark {
+		t.Errorf("gradient stops: 0=%v 0.6=%v 0.85=%v 1=%v", MeterColor(0), MeterColor(0.6), MeterColor(0.85), MeterColor(1))
 	}
 	if SparkColor(0).Dark != GroupProject.Dark || SparkColor(1).Dark != GroupUsage.Dark {
 		t.Error("sparkline gradient runs teal to amber")
+	}
+}
+
+func TestMeterNoColorASCII(t *testing.T) {
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.Ascii)
+	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+	if got := Meter(0.6, 7); got != "[###--] 60%" || strings.Contains(got, "\x1b") {
+		t.Errorf("Meter(0.6, 7) = %q", got)
+	}
+	if got := Meter(0.6, 10); got != "[#####---] 60%" || strings.Contains(got, "\x1b") {
+		t.Errorf("Meter(0.6, 10) = %q", got)
+	}
+	if got := Meter(0.67, 3); got != "##- 67%" || strings.Contains(got, "\x1b") {
+		t.Errorf("Meter(0.67, 3) = %q", got)
+	}
+}
+
+func TestPanelFocusedTopBorder(t *testing.T) {
+	o := PanelOpts{Title: "SOURCE CONTROL · 1", Focused: true, Body: []string{"row 1"}}
+	top := strings.Split(plain(PanelSized(o, 36, 5)), "\n")[0]
+	if !strings.HasPrefix(top, "╭─ ▸ SOURCE CONTROL · 1 ") || ansi.StringWidth(top) != 36 {
+		t.Errorf("focused top border = %q (w=%d)", top, ansi.StringWidth(top))
 	}
 }
 

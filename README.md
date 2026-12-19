@@ -32,7 +32,7 @@
 >
 > Full release history: [`CHANGELOG.md`](CHANGELOG.md) · [Latest Release](https://github.com/Decsr/decsr-tui/releases/latest)
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Why decsr-tui?
 
@@ -49,7 +49,7 @@
 | **Skills, Plugins & MCP inspector (`6`)** | Browse repository/user `SKILL.md` docs, Antigravity plugins, agent watchers, custom commands (`Enter` to run), and MCP server configs with all env secrets automatically redacted. |
 | **Strictly read-only & private** | Never spawns, drives, or messages an agent CLI. Never reads auth/login credentials. Zero background network calls. Responsive from wide desktops down to `30×8` splits. |
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Install
 
@@ -105,7 +105,7 @@ go build -o decsr-tui ./cmd/decsr-tui
 
 </details>
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Guide to Use
 
@@ -175,7 +175,7 @@ Layouts adapt cleanly: wide terminals (`≥ 80` cols) place the 3-column Activit
 - Expand `COMMITS` inside **Source Control** (`3`) and press `ctrl+g` to toggle all branches, remotes, and tags on the commit graph.
 - Use `i` for interactive rebase, `g` to reset, `C`/`V` to cherry-pick, or `z`/`Z` to undo/redo via git reflog.
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Dock Mode (Flight Deck) & CLI Flags
 
@@ -220,7 +220,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 
 </details>
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Keys
 
@@ -230,7 +230,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 | Global | `ctrl+b` | Toggle Right Sidebar open/closed |
 | Global | `tab` / `←` / `→` | Switch focus Left Preview ↔ Right Sidebar (or collapse/expand folders & accordions) |
 | Global | `ctrl+p` / `:` | Open fuzzy Command Palette |
-| Global | `ctrl+p` / `:` / `B` | Open fuzzy Command Palette / global Checkout Branch picker |
+| Global | `B` | Open global fuzzy Checkout Branch picker |
 | Global | `/` | Live inline filter (or edit Search query in `2 Search`) |
 | Global | `+` / `_` / `@` | Cycle zoom mode (`Normal` / `Half` / `Full`); toggle Command Log drawer |
 | Global | `z` / `Z` / `?` / `q` | Reflog undo / redo / keybindings help / quit |
@@ -243,7 +243,7 @@ decsr-tui [--dock] [--session <id-prefix>] [--session-file <file>] [--config <fi
 
 Full keybinding reference: [`doc/tui.md`](doc/tui.md).
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Supported Agents & How It Works
 
@@ -260,7 +260,7 @@ Full keybinding reference: [`doc/tui.md`](doc/tui.md).
 
 Sessions are matched by working directory across **every worktree** of the repository, including sessions started in a subdirectory of the repo or of a worktree. Ended sessions with no activity for 24 hours are hidden.
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Privacy and Safety
 
@@ -272,7 +272,7 @@ Sessions are matched by working directory across **every worktree** of the repos
 
 See [`doc/provider-policy.md`](doc/provider-policy.md) for the full compliance checklist.
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Configuration
 
@@ -300,7 +300,7 @@ customCommands:
     output: popup                         # log (default) | popup | terminal
 ```
 
-<p align="center"><img src="assets/readme/divider.svg" width="100%" alt=""></p>
+---
 
 ## Troubleshooting & Contributing
 

@@ -58,15 +58,19 @@ func Logo(pinDark bool) []string {
 			px[r] += logoGlyphs[ch][r][:]
 		}
 	}
+	noColor := NoColor()
 	rows := make([]strings.Builder, 3)
 	for x := 0; x < len(px[0]); x++ {
-		t := float64(x) / float64(len(px[0])-1) * float64(len(brandStops)-1)
-		i := min(int(t), len(brandStops)-2)
-		var c lipgloss.TerminalColor = lerpColor(brandStops[i], brandStops[i+1], t-float64(i))
-		if pinDark {
-			c = Dark(c)
+		var st lipgloss.Style
+		if !noColor {
+			t := float64(x) / float64(len(px[0])-1) * float64(len(brandStops)-1)
+			i := min(int(t), len(brandStops)-2)
+			var c lipgloss.TerminalColor = lerpColor(brandStops[i], brandStops[i+1], t-float64(i))
+			if pinDark {
+				c = Dark(c)
+			}
+			st = lipgloss.NewStyle().Foreground(c)
 		}
-		st := lipgloss.NewStyle().Foreground(c)
 		for r, pair := range [3][2]int{{0, 1}, {2, 3}, {4, -1}} {
 			top := px[pair[0]][x] == '#'
 			bot := pair[1] >= 0 && px[pair[1]][x] == '#'
@@ -79,7 +83,7 @@ func Logo(pinDark bool) []string {
 			case bot:
 				ch = "▄"
 			}
-			if ch == " " {
+			if ch == " " || noColor {
 				rows[r].WriteString(ch)
 			} else {
 				rows[r].WriteString(st.Render(ch))
@@ -96,6 +100,9 @@ func Logo(pinDark bool) []string {
 // Wordmark colours text with the logo gradient, one colour per letter, for
 // one-line headers where the three-row Logo does not fit.
 func Wordmark(text string) string {
+	if NoColor() {
+		return text
+	}
 	rs := []rune(text)
 	var b strings.Builder
 	for i, r := range rs {

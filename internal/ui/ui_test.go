@@ -34,7 +34,7 @@ func TestTokensDarkValues(t *testing.T) {
 		Text.Dark: "#d5e0f7", Muted.Dark: "#8a9bc2", Border.Dark: "#22335a",
 		Accent.Dark: "#4a86ff", OK.Dark: "#6ff2b4", Warn.Dark: "#ffd166",
 		Fail.Dark: "#ff5c7a", Sel.Dark: "#1c2b4d", Claude.Dark: "#D97757", DeepSeek.Dark: "#4D6BFE",
-		DiffAdd.Dark: "#1e3832", DiffDel.Dark: "#39212a",
+		DiffAdd.Dark: "#203d43", DiffDel.Dark: "#3c273c",
 		string(GalaxyBg): "#0b1426", string(GalaxyPanelBg): "#101c36",
 	}
 	for got, w := range want {
@@ -281,7 +281,7 @@ func TestStatus(t *testing.T) {
 }
 
 func TestIconDimTokens(t *testing.T) {
-	if IconDim.Dark != "#b0bedc" || IconDim.Light != "#454e5c" {
-		t.Fatalf("IconDim = %+v, want dark #b0bedc and light #454e5c", IconDim)
+	if IconDim.Dark != "#7b8db5" || IconDim.Light != "#454e5c" {
+		t.Fatalf("IconDim = %+v, want dark #7b8db5 and light #454e5c", IconDim)
 	}
 }

@@ -23,7 +23,7 @@ var (
 	Warn    = lipgloss.AdaptiveColor{Dark: "#ffd166", Light: "#b7791f"} // waiting, needs you, budget
 	Fail    = lipgloss.AdaptiveColor{Dark: "#ff5c7a", Light: "#d6336c"} // failed, - lines
 	Sel     = lipgloss.AdaptiveColor{Dark: "#1c2b4d", Light: "#e7ecfb"} // background of the selected row or card
-	IconDim = lipgloss.AdaptiveColor{Dark: "#b0bedc", Light: "#454e5c"} // inactive Activity Bar icons
+	IconDim = lipgloss.AdaptiveColor{Dark: "#7b8db5", Light: "#454e5c"} // inactive Activity Bar icons
 
 	// Galaxy surface colours matching Decsr Code.
 	GalaxyBg      = lipgloss.Color("#0b1426")
@@ -47,9 +47,9 @@ var (
 	// PanelInk is the dark text on a filled tab pill.
 	PanelInk = lipgloss.AdaptiveColor{Dark: "#0e1419", Light: "#ffffff"}
 
-	// Diff tints: the background of added and removed lines (blended with Alacritty #0e1419).
-	DiffAdd = lipgloss.AdaptiveColor{Dark: lerpHex("#0e1419", "#6ff2b4", 0.16), Light: lerpHex("#ffffff", "#2f9e44", 0.16)}
-	DiffDel = lipgloss.AdaptiveColor{Dark: lerpHex("#0e1419", "#ff5c7a", 0.18), Light: lerpHex("#ffffff", "#d6336c", 0.18)}
+	// Diff tints: the background of added and removed lines (blended with Galaxy #111b2e).
+	DiffAdd = lipgloss.AdaptiveColor{Dark: lerpHex("#111b2e", "#6ff2b4", 0.16), Light: lerpHex("#ffffff", "#2f9e44", 0.16)}
+	DiffDel = lipgloss.AdaptiveColor{Dark: lerpHex("#111b2e", "#ff5c7a", 0.18), Light: lerpHex("#ffffff", "#d6336c", 0.18)}
 )
 
 // lerpHex blends two "#rrggbb" colours (t in 0..1).

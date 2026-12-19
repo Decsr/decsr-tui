@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -242,7 +241,11 @@ func (m *Model) popupBox(w, h int) string {
 				label = lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(it.key) + " " + label
 			}
 			if i == p.cur {
-				body = append(body, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(label, ui.Sel, inner-1))
+				if ui.NoColor() {
+					body = append(body, ">"+fit(label, inner-1))
+				} else {
+					body = append(body, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(label, ui.Sel, inner-1))
+				}
 			} else {
 				body = append(body, " "+label)
 			}
@@ -257,19 +260,23 @@ func (m *Model) popupBox(w, h int) string {
 			listRows = append(listRows, "  "+sDim.Render("No matching commands"))
 		} else {
 			for i, e := range p.filtered {
-				cat := sDim.Render(fmt.Sprintf("%-9s", e.category))
+				cat := sDim.Render(fit(truncateOneLine(e.category, 10), 10))
 				kText := ""
 				if e.key != "" {
 					kText = e.key
 				}
 				kLen := lenW(kText)
-				lblRoom := max(inner-12-kLen-2, 4)
+				lblRoom := max(inner-13-kLen-2, 4)
 				lbl := sText.Render(truncateOneLine(e.label, lblRoom))
 				left := cat + " " + lbl
 				kStyled := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(kText)
 				row := splitRow(left, kStyled, max(inner-1, 1))
 				if i == p.cur {
-					listRows = append(listRows, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(row, ui.Sel, inner-1))
+					if ui.NoColor() {
+						listRows = append(listRows, ">"+fit(row, inner-1))
+					} else {
+						listRows = append(listRows, lipgloss.NewStyle().Background(ui.Sel).Foreground(ui.Accent).Render("▌")+withBg(row, ui.Sel, inner-1))
+					}
 				} else {
 					listRows = append(listRows, " "+row)
 				}
